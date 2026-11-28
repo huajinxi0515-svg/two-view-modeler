@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>两视图机械制图工作台</title>
+<style>
+:root{color:#1a3437;background:#edf2f1;color-scheme:light;font:15px/1.55 "Microsoft YaHei","Noto Sans CJK SC",system-ui,sans-serif;--muted:#4b6567;--line:#cbdad7;--green:#0c6d5c;--paper:#fff;--view:#e6f0ee}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body,h1,h2,h3,p,figure{margin:0}
+main{max-width:1610px;margin:0 auto;padding:clamp(15px,2.4vw,38px)}
+header{padding:7px 0 19px}
+h1{font-size:clamp(26px,3vw,41px);font-weight:750;letter-spacing:-.04em;line-height:1.15}
+h2{font-size:19px;line-height:1.3}
+h3{font-size:15px}
+p{overflow-wrap:anywhere}
+small,.muted,.source-caption,.ink-count,.view-status{color:var(--muted)}
+.toolbar button,button,select,.file-label{font:inherit;color:#19383b;background:#f4f9f8;border:1px solid #b5ccc7;border-radius:7px;padding:6px 9px}
+button,.file-label{cursor:pointer}
+button:disabled{opacity:.48;cursor:default}
+button:focus-visible,select:focus-visible,input:focus-visible,.file-label:focus-within{outline:2px solid #088f79;outline-offset:2px}
+button:hover:not(:disabled),.file-label:hover{background:#e2f1ed}
+.workspace{display:grid;grid-template-columns:minmax(245px,1fr) minmax(380px,1.9fr) minmax(215px,.86fr);gap:14px;align-items:start}
+.panel{min-width:0;border:1px solid var(--line);background:var(--paper);border-radius:13px;padding:14px}
+.panel-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:11px;flex-wrap:wrap}
+.photo+.photo{margin-top:11px;padding-top:11px;border-top:1px solid var(--line)}
+.photo-title,.file-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.photo-title{justify-content:space-between;margin-bottom:5px}
+.file-label{position:relative;font-size:13px;background:#eaf5f1;overflow:hidden}
+.file-label input{position:absolute;inset:0;opacity:0;width:100%;cursor:pointer}
+.clear-crop{padding:4px 6px;font-size:12px}
+.source-caption,.ink-count,.view-status{font-size:12px;min-height:1em}
+.preview{position:relative;height:clamp(116px,12vw,170px);border:1px solid #dce7e4;border-radius:8px;background:#f1f7f6;margin:6px 0;overflow:hidden}
+.preview canvas{width:100%;height:100%;display:block;touch-action:none;cursor:crosshair}
+.upload-placeholder{position:absolute;inset:0;display:grid;place-items:center;color:#526d70;pointer-events:none;text-align:center;padding:8px}
+.settings{margin-top:13px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:13px}
+.settings input{flex:1;min-width:90px;max-width:210px;accent-color:var(--green)}
+.model-frame{position:relative;height:clamp(360px,38vw,565px);background:var(--view);border-radius:9px;overflow:hidden}
+#model,#model-projection{position:absolute;inset:0;width:100%;height:100%}
+#model{display:block;touch-action:none}
+#model-projection{pointer-events:none}
+#empty{position:absolute;inset:0;display:grid;place-items:center;color:#597477;text-align:center;padding:20px}
+.actions{display:flex;gap:7px;align-items:center;flex-wrap:wrap;margin-top:10px}
+.actions button{font-size:13px}
+#candidate-status,#status,#quality,#note{min-height:1em}
+#candidate-status,#note,#quality{margin-top:8px;font-size:13px}
+.projection-legend{font-size:12px;white-space:nowrap}
+.projected+.projected{border-top:1px solid #e4ecea;margin-top:8px;padding-top:8px}
+.view-title{display:flex;justify-content:space-between;align-items:center;gap:5px;margin-bottom:4px}
+.view-title button{padding:3px 6px;font-size:12px}
+.view-frame{position:relative;border-radius:7px;background:#f3f7f7;height:clamp(94px,10vw,135px)}
+.view-frame svg{width:100%;height:100%;display:block}
+.projection-placeholder{position:absolute;inset:0;display:grid;place-items:center;color:#597477;font-size:12px;pointer-events:none}
+svg polyline{fill:none;stroke:#164947;stroke-width:1.5;vector-effect:non-scaling-stroke;stroke-linecap:round;stroke-linejoin:round}
+svg .hidden polyline{stroke:#80559b;stroke-dasharray:5 4}
+.omit-hidden svg .hidden{display:none}
+.toolbar{margin-top:14px;display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap}
+.toolbar .actions{margin:0}
+.toolbar .primary{background:var(--green);border-color:var(--green);color:#fff;font-weight:650}
+.toolbar .primary:hover:not(:disabled){background:#095747}
+.toolbar label{display:flex;align-items:center;gap:7px;min-width:0}
+.toolbar select{width:min(38vw,310px);min-width:130px}
+.state{display:grid;grid-template-columns:minmax(108px,190px) 1fr;gap:8px;align-items:center;margin-top:8px;font-size:13px}
+.state progress{width:100%;accent-color:var(--green)}
+#status[data-stage="error"]{color:#a72d20;font-weight:650}
+details.notice{font-size:12px;color:var(--muted);margin-top:12px}
+details.notice pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#fff;padding:12px}
+.sheet-panel{margin-bottom:14px}
+.sheet-controls,.sheet-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.sheet-controls label:not(.file-label){display:flex;align-items:center;gap:5px}
+.sheet-controls .file-label{font-size:15px}
+.sheet-controls .primary{background:var(--green);color:white;border-color:var(--green);font-weight:600}
+.sheet-actions{margin-top:7px}
+.sheet-status{font-weight:600;margin-top:8px}
+.sheet-status[data-state=error]{color:#9d3c26}
+.sheet-content{display:grid;grid-template-columns:minmax(120px,290px) 1fr;gap:12px;margin-top:10px}
+.sheet-preview img,.sheet-preview canvas{width:100%;max-height:270px;display:block;object-fit:contain}
+.sheet-preview{align-self:start;position:relative;min-width:0;background:#edf4f3;border-radius:8px;overflow:hidden}
+.sheet-preview svg{position:absolute;inset:0;height:100%;width:100%;pointer-events:none}
+.sheet-preview rect{vector-effect:non-scaling-stroke}
+.region-row{display:grid;grid-template-columns:68px auto minmax(54px,auto) minmax(95px,130px) auto;align-items:center;justify-content:start;gap:7px;padding:4px;margin-bottom:3px;border-bottom:1px solid var(--line);font-size:13px}
+.region-row canvas{background:#eff5f4;border-radius:4px}
+.region-row select{min-width:0}
+.region-actions{display:flex;flex-wrap:wrap;gap:4px;min-width:0}
+.region-row[data-confidence=high] small{color:#05604f}.region-row[data-confidence=medium] small{color:#885322}
+.manual-note{font-size:13px;margin-bottom:8px}
+.photo .zoom-crop,.photo .delete-view,.photo .recrop-view,.photo .edit-lines{padding:3px 6px;font-size:12px}
+.photo .adjust-selection{padding:3px 6px;font-size:12px}
+.line-edit-count{font-size:12px;color:#6d3980}
+dialog{max-width:min(95vw,1050px);width:100%;border:1px solid var(--line);border-radius:10px;padding:14px}
+dialog::backdrop{background:#18322d88}
+.zoom-wrap{overflow:auto;max-height:73vh;background:#edf4f3}
+.zoom-wrap canvas{display:block;height:auto}
+#lines-dialog{max-width:min(95vw,760px);max-height:94vh}
+#lines-dialog .actions{flex-wrap:wrap;margin:8px 0}
+#lines-canvas{width:100%;cursor:crosshair;touch-action:none}
+[data-line-tool][aria-pressed=true]{background:#d9efea;border-color:#198677}
+#selection-dialog{max-width:min(96vw,1080px);max-height:94vh}
+#selection-dialog .actions,#selection-cards{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+#selection-dialog button[aria-pressed=true]{background:#d9efea;border-color:#198677}
+.selection-workspace{display:grid;grid-template-columns:minmax(240px,1fr) minmax(125px,235px);gap:12px;margin:10px 0}
+.selection-scroll{max-height:57vh;overflow:auto;background:#edf4f3}
+#selection-map{position:relative}
+#selection-image{display:block;width:100%;height:auto}
+#selection-overlay{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+.selection-frame{fill:#07837214;stroke:#078372;stroke-width:2;vector-effect:non-scaling-stroke;cursor:move}
+.selection-frame.active{fill:#09c1a41c;stroke:#006955;stroke-width:3}
+.selection-handle{stroke:#006955;fill:white;stroke-width:1.5;vector-effect:non-scaling-stroke;cursor:crosshair}
+#selection-overlay text{pointer-events:none;paint-order:stroke;stroke:#fff;stroke-width:3;fill:#14332d}
+#selection-preview{display:block;width:100%;height:auto;background:#edf4f3}
+#selection-info{font-size:13px;min-height:2.4em}
+@media(max-width:620px){.selection-workspace{grid-template-columns:minmax(0,1fr)}.selection-scroll{max-height:40vh}#selection-preview{max-width:135px}}
+@media(max-width:1080px){.workspace{grid-template-columns:minmax(200px,1fr) minmax(270px,1.6fr) minmax(175px,.85fr);gap:9px}.panel{padding:11px}}
+@media(max-width:860px){.workspace{grid-template-columns:1fr 1.4fr}.projections{grid-column:1/-1}.view-list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.projected+.projected{margin:0;padding:0;border:0}}
+@media(max-width:620px){.workspace{grid-template-columns:1fr}.photo-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.photo+.photo{margin:0;padding:0;border:0}.model-frame{height:340px}.panel-head{margin-bottom:8px}.view-title{align-items:flex-start;flex-wrap:wrap}.view-frame{height:91px}.toolbar label{width:100%}.toolbar select{flex:1}}
+@media(max-width:620px){.sheet-content{grid-template-columns:minmax(0,1fr)}.region-row{grid-template-columns:48px auto minmax(48px,1fr) minmax(76px,1.4fr) auto;gap:4px}.region-row canvas{width:48px;height:auto}.region-row select,.region-row button{padding:4px}.sheet-preview canvas{max-height:205px}}
+</style>
+</head>
+<body>
+<main>
+<header><h1>两视图机械制图工作台</h1><!-- WORKBENCH_NAV --></header>
+<section class="panel sheet-panel" aria-labelledby="sheet-title">
+<div class="panel-head"><h2 id="sheet-title">一张题图，自动识别视图</h2></div>
+<div class="sheet-controls">
+  <label class="file-label primary">从相册选图<input id="sheet-file" type="file" accept="image/*" aria-label="上传完整题图"></label>
+  <label class="file-label">拍照<input id="sheet-camera" type="file" accept="image/*" capture="environment" aria-label="拍摄完整题图"></label>
+  <label>投影布置 <select id="projection-rule"><option value="auto">自动判断</option><option value="first">第一角法</option><option value="third">第三角法</option></select></label>
+  <label>照片方向 <select id="photo-orientation"><option value="auto">自动</option><option value="0">原方向</option><option value="1">顺时针 90°</option><option value="2">180°</option><option value="3">逆时针 90°</option></select></label>
+</div>
+<p id="sheet-status" class="sheet-status" role="status" data-state="waiting">包含图形和题干的照片更容易自动判断方向。</p>
+<div class="sheet-actions"><button id="show-original" hidden>查看原图</button><button id="sheet-selection" hidden>调整选区和视图</button><button id="sheet-retry" hidden>重新识别</button>
+<a id="original-download" hidden>保存原照</a><button id="region-export" hidden>导出检测记录</button><small id="sheet-info"></small></div>
+<div class="sheet-content">
+  <figure class="sheet-preview" id="sheet-preview" hidden><canvas aria-label="校正后的整张照片"></canvas><svg aria-label="自动裁框"></svg></figure>
+  <div id="sheet-regions"></div>
+</div>
+</section>
+<div class="workspace">
+<section class="panel" aria-labelledby="input-title">
+<div class="panel-head"><h2 id="input-title">上传与识别</h2></div>
+<p class="muted manual-note">可分图上传。拖动预览可调整裁剪框。</p>
+<div class="photo-list">
+<article class="photo" data-view="front">
+  <div class="photo-title"><h3>主视图</h3><div class="file-actions"><label class="file-label">选择图片<input id="front-file" aria-label="上传主视图" type="file" accept="image/*"></label><button class="clear-crop" type="button" disabled>全图</button></div></div>
+  <div class="preview"><canvas width="420" height="260" aria-label="主视图预览，拖动裁剪"></canvas><p class="upload-placeholder">上传主视图</p></div>
+  <p class="source-caption"></p><p class="ink-count"></p><button class="zoom-crop" disabled>放大</button> <button class="adjust-selection" disabled>调整选区</button> <button class="edit-lines" disabled>编辑图线</button> <button class="delete-view" disabled>移除</button> <button class="recrop-view" hidden>重新裁剪</button> <small class="line-edit-count"></small>
+</article>
+<article class="photo" data-view="top">
+  <div class="photo-title"><h3>俯视图</h3><div class="file-actions"><label class="file-label">选择图片<input id="top-file" aria-label="上传俯视图" type="file" accept="image/*"></label><button class="clear-crop" type="button" disabled>全图</button></div></div>
+  <div class="preview"><canvas width="420" height="260" aria-label="俯视图预览，拖动裁剪"></canvas><p class="upload-placeholder">上传俯视图</p></div>
+  <p class="source-caption"></p><p class="ink-count"></p><button class="zoom-crop" disabled>放大</button> <button class="adjust-selection" disabled>调整选区</button> <button class="edit-lines" disabled>编辑图线</button> <button class="delete-view" disabled>移除</button> <button class="recrop-view" hidden>重新裁剪</button> <small class="line-edit-count"></small>
+</article>
+<article class="photo" data-view="left">
+  <div class="photo-title"><h3>左视图</h3><div class="file-actions"><label class="file-label">选择图片<input id="left-file" aria-label="上传左视图" type="file" accept="image/*"></label><button class="clear-crop" type="button" disabled>全图</button></div></div>
+  <div class="preview"><canvas width="420" height="260" aria-label="左视图预览，拖动裁剪"></canvas><p class="upload-placeholder">左视图可补充核对</p></div>
+  <p class="source-caption"></p><p class="ink-count"></p><button class="zoom-crop" disabled>放大</button> <button class="adjust-selection" disabled>调整选区</button> <button class="edit-lines" disabled>编辑图线</button> <button class="delete-view" disabled>移除</button> <button class="recrop-view" hidden>重新裁剪</button> <small class="line-edit-count"></small>
+</article>
+</div>
+<label class="settings" for="threshold">识别阈值 <input id="threshold" type="range" min="65" max="225" value="145"> <output id="threshold-value">145</output></label>
+<details class="notice"><summary>手动确认盲孔深度</summary>
+  <label for="bore-depth">深度占零件高度 (%) <input id="bore-depth" type="number" min="0.1" max="99.9" step="any" inputmode="decimal"></label>
+  <p>仅用于深度已知的单圆孔。填入后点「分析并生成」。</p>
+</details>
+<p id="quality" class="muted"></p>
+</section>
+<section class="panel" aria-labelledby="model-title">
+<div class="panel-head"><h2 id="model-title">三维模型</h2><small id="volume"></small></div>
+<div class="model-frame">
+  <canvas id="model" aria-label="可旋转三维模型" hidden></canvas><svg id="model-projection" aria-hidden="true" hidden></svg>
+  <p id="empty">生成后在这里查看三维模型</p>
+</div>
+<div class="actions">
+  <button data-camera="等轴测" disabled>等轴测</button>
+  <button data-zoom="1.25" aria-label="放大模型" disabled>＋</button>
+  <button data-zoom="0.8" aria-label="缩小模型" disabled>－</button>
+  <button id="reset" disabled>复位</button>
+  <small>拖动旋转，滚轮或双指缩放。</small>
+</div>
+<p id="candidate-status" role="status"></p>
+</section>
+<section class="panel projections" aria-labelledby="projection-title">
+<div class="panel-head"><h2 id="projection-title">正投影</h2><label class="projection-legend"><input id="hidden" type="checkbox" checked> 显示虚线</label></div>
+<div class="view-list">
+  <article class="projected" data-view="front"><div class="view-title"><h3>主视图</h3><button data-direction="主视" disabled>切换视角</button></div><div class="view-frame"><svg role="img" aria-label="主视图线稿"></svg><p class="projection-placeholder">等待模型</p></div><p class="view-status"></p></article>
+  <article class="projected" data-view="top"><div class="view-title"><h3>俯视图</h3><button data-direction="俯视" disabled>切换视角</button></div><div class="view-frame"><svg role="img" aria-label="俯视图线稿"></svg><p class="projection-placeholder">等待模型</p></div><p class="view-status"></p></article>
+  <article class="projected" data-view="left"><div class="view-title"><h3>左视图</h3><button data-direction="左视" disabled>切换视角</button></div><div class="view-frame"><svg role="img" aria-label="左视图线稿"></svg><p class="projection-placeholder">等待模型</p></div><p class="view-status"></p></article>
+</div>
+</section>
+</div>
+<section class="panel toolbar" aria-label="候选、生成和导出">
+<label>候选模型 <select id="candidate" disabled></select></label>
+<div class="actions"><button id="generate" class="primary" disabled>分析并生成</button><button id="cancel" hidden>停止</button>
+<button id="step" disabled>导出 STEP</button><button id="stl" disabled>导出 STL</button></div>
+</section>
+<div class="state"><progress id="progress" value="0" max="4" aria-label="分析进度"></progress><p id="status" role="status" data-stage="waiting">等待题图。</p></div>
+<p id="note" class="muted"></p>
+<details id="round-audit" class="notice" hidden><summary>圆形几何参数与证据</summary><pre></pre>
+<button id="round-download" type="button">导出特征与投影检查</button></details>
+<details class="notice"><summary>第三方许可证</summary><pre>THIRD_PARTY_NOTICE</pre></details>
+</main>
+<dialog id="photo-zoom" aria-labelledby="zoom-title">
+  <div class="panel-head"><h2 id="zoom-title">照片预览</h2><form method="dialog"><button>关闭</button></form></div>
+  <label>缩放 <input id="zoom-level" type="range" min="50" max="275" value="100"></label>
+  <div class="zoom-wrap"><canvas id="zoom-photo"></canvas></div>
+</dialog>
+<dialog id="lines-dialog" aria-labelledby="lines-title">
+  <div class="panel-head"><h2 id="lines-title">编辑图线</h2><form method="dialog"><button>取消</button></form></div>
+  <div class="actions">
+    <button type="button" data-line-tool="add" aria-pressed="true">补线</button>
+    <label>线型 <select id="lines-style"><option value="visible">实线</option><option value="hidden">虚线</option></select></label>
+    <button type="button" data-line-tool="erase" aria-pressed="false">擦除杂线</button>
+    <label>橡皮大小 <input id="lines-brush" type="range" min="2" max="12" value="4"></label>
+    <button type="button" id="lines-undo">撤销</button><button type="button" id="lines-redo">重做</button>
+  </div>
+  <div class="actions">
+    <button type="button" id="lines-automatic">自动补短缺口</button>
+    <button type="button" id="lines-accept" hidden>采纳青色补线</button>
+    <label>缩放 <input id="lines-magnify" type="range" min="60" max="220" value="100"></label>
+  </div>
+  <p id="lines-status" role="status"></p>
+  <div class="zoom-wrap"><canvas id="lines-canvas" aria-label="当前裁图，点选补线或拖动擦除"></canvas></div>
+  <div class="actions"><button type="button" id="lines-apply" class="primary">应用并重新分析</button></div>
+</dialog>
+<dialog id="selection-dialog" aria-labelledby="selection-title">
+  <div class="panel-head"><h2 id="selection-title">调整选区</h2><form method="dialog"><button>取消</button></form></div>
+  <div class="actions">
+    <button id="selection-original" type="button">在原图上编辑</button>
+    <button id="selection-left" type="button">向左旋转</button><button id="selection-right" type="button">向右旋转</button>
+    <label>缩放 <input id="selection-zoom" type="range" min="60" max="240" value="100"></label>
+    <button id="selection-undo" type="button">撤销</button><button id="selection-redo" type="button">重做</button>
+  </div>
+  <div class="actions">
+    <button id="selection-new" type="button">新增选区</button><button id="selection-delete" type="button">删除选区</button>
+    <button id="selection-restore" type="button">恢复 AI 推荐框</button>
+    <label>视图类型 <select id="selection-role">
+      <option value="pending">待确认</option><option value="front">主视图</option><option value="top">俯视图</option>
+      <option value="left">左视图</option><option value="other">其他区域</option>
+    </select></label>
+  </div>
+  <div id="selection-cards" aria-label="切换选区"></div>
+  <p id="selection-info" class="muted" role="status"></p>
+  <div class="selection-workspace">
+    <div class="selection-scroll"><div id="selection-map">
+      <canvas id="selection-image" aria-label="题图"></canvas><svg id="selection-overlay" aria-label="可编辑选区"></svg>
+    </div></div>
+    <div><p class="muted">实时裁图</p><canvas id="selection-preview" aria-label="当前裁图预览"></canvas></div>
+  </div>
+  <div class="actions">
+    <button id="selection-confirm" type="button" class="primary">确认选区并识别</button>
+    <button id="selection-save" type="button">保存当前裁图</button><button id="selection-download" type="button">导出选区记录</button>
+    <button id="selection-save-original" type="button">保存原图</button>
+  </div>
+</dialog>
+<!-- WORKBENCH_RUNTIME -->
+</body>
+</html>

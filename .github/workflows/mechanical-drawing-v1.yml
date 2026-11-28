@@ -1,0 +1,84 @@
+name: Mechanical Drawing Assistant V1
+on:
+  push:
+    branches: ['codex/mechanical-drawing-v1']
+  workflow_dispatch:
+    inputs:
+      target:
+        description: 'artifact builds only, preview keeps the current root, release promotes V1'
+        required: true
+        type: choice
+        default: artifact
+        options: [artifact, preview, release]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: v1-source/package-lock.json
+      - name: Install locked dependencies and build
+        working-directory: v1-source
+        run: |
+          npm ci
+          node qa/build-v1.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mechanical-drawing-v1
+          path: v1-source/materials/v1-release/dist
+          include-hidden-files: true
+          if-no-files-found: error
+      - name: Assemble Pages artifact
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.target != 'artifact'
+        env:
+          TARGET: ${{ inputs.target }}
+        run: |
+          set -eu
+          v1=v1-source/materials/v1-release/dist
+          stage="$RUNNER_TEMP/mechanical-pages"
+          mkdir -p "$stage"
+          case "$TARGET" in
+            preview)
+              rsync -a --exclude='/.git/' --exclude='/.github/' --exclude='/v1-source/' ./ "$stage/"
+              test ! -e "$stage/v1"
+              mkdir "$stage/v1"
+              cp -a "$v1/." "$stage/v1/"
+              cmp index.html "$stage/index.html"
+              diff -qr assets "$stage/assets"
+              cmp offline.js "$stage/offline.js"
+              ;;
+            release)
+              cp -a "$v1/." "$stage/"
+              mkdir "$stage/legacy"
+              cp -a index.html offline.js assets "$stage/legacy/"
+              ;;
+            *) exit 1 ;;
+          esac
+      - uses: actions/upload-pages-artifact@v3
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.target != 'artifact'
+        with:
+          path: ${{ runner.temp }}/mechanical-pages
+
+  deploy:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.target != 'artifact'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    concurrency:
+      group: github-pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v4
+        id: deployment
