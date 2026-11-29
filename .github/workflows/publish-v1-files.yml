@@ -1,0 +1,46 @@
+name: Publish verified V1 files
+on:
+  push:
+    branches: [codex/v1-publish-runner]
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          name: mechanical-drawing-v1
+          path: ${{ runner.temp }}/v1-build
+          github-token: ${{ github.token }}
+          run-id: '46227520990'
+      - name: Verify artifact and create standalone publish branch
+        env:
+          BASE: dbf51e3fabd86b75276cffe86e6a8f024a2d2c30
+          EXPECTED: 38c106bf8b8418125ca8af615ca69807a811c895
+          GIT_AUTHOR_NAME: Codex
+          GIT_AUTHOR_EMAIL: codex@users.noreply.github.com
+          GIT_AUTHOR_DATE: '1795928731 +0800'
+          GIT_COMMITTER_NAME: Codex
+          GIT_COMMITTER_EMAIL: codex@users.noreply.github.com
+          GIT_COMMITTER_DATE: '1795928731 +0800'
+        run: |
+          set -eu
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$BASE"
+          git worktree add --detach "$RUNNER_TEMP/publish" "$BASE"
+          cd "$RUNNER_TEMP/publish"
+          test ! -e v1
+          mkdir v1
+          cp -a "$RUNNER_TEMP/v1-build/." v1/
+          git add -f v1
+          test "$(git diff --cached --name-only | wc -l)" -eq 7
+          git diff --cached --exit-code -- . ':(exclude)v1/'
+          git -c commit.gpgsign=false commit -m 'Publish Mechanical Drawing Assistant V1 alongside the original site' -m 'Source: bcbe8fdb6a5911651465d6a9892754d6c69d7b5c'
+          test "$(git rev-parse HEAD)" = "$EXPECTED"
+          git push origin HEAD:refs/heads/codex/v1-pages
