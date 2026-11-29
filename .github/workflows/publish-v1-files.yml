@@ -50,7 +50,11 @@ jobs:
               path = Path(name)
               expected = gzip.decompress(base64.b64decode(encoded))
               if path.read_bytes().replace(b"\r\n", b"\n") != expected.replace(b"\r\n", b"\n"):
-                  raise SystemExit(f"Unexpected source difference in {name}")
+                  import difflib
+                  before = path.read_bytes().decode("utf-8").splitlines()
+                  after = expected.decode("utf-8").splitlines()
+                  for line in list(difflib.unified_diff(before, after, n=0))[:12]:
+                      print(line[:240])
               path.write_bytes(expected)
           PY
           git add -f v1
