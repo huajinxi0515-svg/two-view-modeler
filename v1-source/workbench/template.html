@@ -117,7 +117,8 @@ dialog::backdrop{background:#18322d88}
 @media(max-width:620px){.sheet-content{grid-template-columns:minmax(0,1fr)}.region-row{grid-template-columns:48px auto minmax(48px,1fr) minmax(76px,1.4fr) auto;gap:4px}.region-row canvas{width:48px;height:auto}.region-row select,.region-row button{padding:4px}.sheet-preview canvas{max-height:205px}}
 .frustum-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:.65rem;margin-bottom:.75rem}
 .frustum-fields input{display:block;width:100%;min-width:0}
-#frustum-parameter-error:not(:empty){color:#a53522}
+.frustum-fields select{display:block;width:100%}
+#frustum-parameter-error:not(:empty),#cross-bore-error:not(:empty){color:#a53522}
 </style>
 </head>
 <body>
@@ -200,6 +201,31 @@ dialog::backdrop{background:#18322d88}
     <p id="frustum-parameter-error" role="alert"></p>
   </form>
   <p id="frustum-source"></p>
+</details>
+<details id="cross-bore-controls" class="notice" hidden>
+  <summary>调整回转体和孔参数</summary>
+  <p>以照片测得的底径为 100。内孔深度自顶面量起，方孔底面自底面量起。</p>
+  <form id="cross-bore-parameters">
+    <div class="frustum-fields">
+      <label>主体高度 <input required name="height" type="number" min="0.01" step="any" inputmode="decimal"></label>
+      <label>主体下底半径 <input required name="outerBottom" type="number" min="0.01" step="any" inputmode="decimal"></label>
+      <label>主体上底半径 <input required name="outerTop" type="number" min="0.01" step="any" inputmode="decimal"></label>
+      <label>内孔下端半径 <input required name="innerBottom" type="number" min="0.01" step="any" inputmode="decimal"></label>
+      <label>内孔上端半径 <input required name="innerTop" type="number" min="0.01" step="any" inputmode="decimal"></label>
+      <label>内孔深度 <input required name="depth" type="number" min="0.01" step="any" inputmode="decimal"></label>
+      <label>方孔宽度 <input required name="width" type="number" min="0.01" step="any" inputmode="decimal"></label>
+      <label>方孔高度 <input required name="boreHeight" type="number" min="0.01" step="any" inputmode="decimal"></label>
+      <label>方孔横向中心 <input required name="center" type="number" min="0.01" step="any" inputmode="decimal"></label>
+      <label>方孔底面高度 <input required name="bottom" type="number" min="0.01" step="any" inputmode="decimal"></label>
+      <label>方孔贯通方向 <select name="direction"><option value="y">前后贯通</option><option value="x">左右贯通</option></select></label>
+    </div>
+    <div class="actions">
+      <button class="primary">应用双孔参数并重新生成</button>
+      <button id="cross-bore-reset" type="button">恢复照片识别值</button>
+      <button id="cross-bore-download" type="button">导出识别与投影证据</button>
+    </div>
+    <p id="cross-bore-error" role="alert"></p>
+  </form>
 </details>
 </section>
 <section class="panel projections" aria-labelledby="projection-title">

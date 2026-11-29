@@ -16,6 +16,9 @@ import {buildRoundPhoto,recognizeRoundPhotos,roundDrawing} from './round-photo.m
 import {buildFrustumSlot} from './frustum-slot.mjs';
 import {checkSlotPlan,recognizeFrustumSlot} from './frustum-slot-photo.mjs';
 
+import {buildCrossBore} from './cross-bore.mjs';
+import {checkCrossBorePlan,recognizeCrossBore} from './cross-bore-photo.mjs';
+
 export {directions};
 const tolerance=.018;
 const visible=line=>line.kind==='outline'||line.kind==='edge';
@@ -309,10 +312,44 @@ async function frustumSlotPhoto(input,kernel,progress){
   }
 }
 
+async function crossBorePhoto(input,kernel,progress){
+  const measured=recognizeCrossBore(input,tolerance);
+  if(!measured)return null;
+  const {params,automatic,manual,front,plan,recognition,observations,geometryEvidence}=measured;
+  if(measured.error)return {error:measured.error,recognition,revisedRecognition:true};
+  progress({stage:'geometry',text:'已找到同轴倒圆台孔和方孔，正在切除实体并回读 STEP。',recognition,revisedRecognition:true});
+  const evidence={parameters:params,automatic,manual,observations,geometryEvidence,front,
+    top:{view:plan.view,lines:plan.lines,curves:plan.curves}};
+  try{
+    const dependency=await kernel();
+    const label='双孔回转体 · '+(manual?'手调参数':'自动识别');
+    const solid=await exactCandidate({label,params,exactDisplay:true,make:()=>buildCrossBore(dependency.kernel,params)},
+      dependency,projections=>{
+        const drawings=Object.fromEntries(directions.map(view=>[view,roundDrawing(projections[view])]));
+        const elevation=compareProjection(front,drawings.front,tolerance);
+        const top=checkCrossBorePlan(plan,drawings.top,tolerance);
+        evidence.checks={front:elevation,top};
+        if(!manual&&(!elevation.passed||!top.passed))
+          throw Error('双孔候选与主视实线、隐藏斜边或俯视圆口存在差异，请核对同题裁框和图线。');
+        const status=(manual?'使用手调参数。':'')+(elevation.passed&&top.passed?
+          '给定主视与俯视圆线已核对。':'模型与原图有差异，请复核。');
+        return {projections:drawings,checks:[compact(elevation),{...top,observation:'circles'}],status};
+      });
+    evidence.entity=solid.audit;
+    evidence.roundTrip=solid.roundTripChecks;
+    const suppliedSide=input.views.some(({metadata})=>metadata.view==='left');
+    const stock=params.outerTop===params.outerBottom?'外形为等径圆柱。':'外形使用不同的上下半径。';
+    return {candidates:[solid],selected:0,route:'cross-bore-photo',recognition,revisedRecognition:true,crossBore:evidence,
+      note:stock+'俯视方孔交线由实体补全。'+(suppliedSide?'已上传的左视尚待独立核对。':'左视由实体推导。')};
+  }catch(error){return {error:error.message,recognition,revisedRecognition:true,crossBore:evidence};}
+}
+
 export async function reconstruct(input,kernel,progress) {
   const warnings=input.views.map(({image})=>photoQuality(image));
   const slot=await frustumSlotPhoto(input,kernel,progress);
   if(slot)return {...slot,warnings};
+  const crossBore=await crossBorePhoto(input,kernel,progress);
+  if(crossBore)return {...crossBore,warnings};
   const left=input.views.find(v=>v.metadata.view==='left');
   const pair={...input,views:input.views.filter(v=>v.metadata.view!=='left')};
   const finish=result=>left?withLeftEvidence(result,pair.views[0],left,input.threshold,input.sharedPaper):result;

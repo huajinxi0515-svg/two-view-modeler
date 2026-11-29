@@ -136,13 +136,13 @@ export class SheetImport {
     this.status.dataset.state='error';
   }
 
-  scan(){
+  scan(limit=1360,firstPass=null){
     this.stopWorker();
     const id=++this.version;
-    this.resetSlots();
+    if(!firstPass)this.resetSlots();
     get('sheet-selection').disabled=true;
     const {image}=this.original;
-    const {canvas,context}=canvasCrop(image,[0,0,image.width,image.height],1360);
+    const {canvas,context}=canvasCrop(image,[0,0,image.width,image.height],limit);
     const pixels=context.getImageData(0,0,canvas.width,canvas.height);
     this.status.textContent='正在定位图纸、分割视图并检查投影对齐…';
     this.status.dataset.state='running';
@@ -150,14 +150,26 @@ export class SheetImport {
     try{session=this.openWorker();}catch(error){get('sheet-selection').disabled=false;this.fail(error.message);return;}
     const {worker}=session;
     this.running={...session,timer:setTimeout(()=>{
-      if(id===this.version)this.fail('自动识别超时。你可以改用下方分图上传。');
+      if(id!==this.version)return;
+      if(firstPass){this.stopWorker();this.show(firstPass);}
+      else this.fail('自动识别超时。你可以改用下方分图上传。');
     },15000)};
     worker.onerror=()=>{if(id===this.version)this.fail('浏览器无法启动自动识别。');};
     worker.onmessage=({data})=>{
       if(id!==this.version||data.id!==id)return;
       this.stopWorker();
-      if(data.error){this.fail(data.error);return;}
-      this.show(data.result);
+      if(data.error){if(firstPass)this.show(firstPass);else this.fail(data.error);return;}
+      const result=data.result;
+      const assignments=scan=>scan.regions.filter(region=>region.role&&region.confidence==='high').length;
+      const retryLimit=1720;
+      if(!firstPass&&assignments(result)<2&&Math.max(image.width,image.height)>limit&&limit<retryLimit){
+        // A small resample may join near-touching strokes such as a page
+        // frame and a rim. Retry from the higher-resolution original only
+        // when the first pass could not confidently place enough views.
+        this.scan(retryLimit,result);
+        return;
+      }
+      this.show(firstPass&&assignments(firstPass)>=assignments(result)?firstPass:result);
     };
     worker.postMessage({id,operation:'sheet',input:{
       image:{width:canvas.width,height:canvas.height,data:pixels.data},

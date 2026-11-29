@@ -9,6 +9,9 @@ import {verifyStep} from './step-projection.mjs';
 import {recognizeFrustumSlot} from './frustum-slot-photo.mjs';
 import {buildFrustumSlot} from './frustum-slot.mjs';
 
+import {recognizeCrossBore} from './cross-bore-photo.mjs';
+import {validateCrossBore} from './cross-bore.mjs';
+
 const tolerance=.018;
 const polygon=(l,t,r,b)=>[[l,t],[r,t],[r,b],[l,b],[l,t]];
 const round=(x,y,r)=>Array.from({length:361},(_,i)=>[x+r*Math.cos(i*Math.PI/180),y+r*Math.sin(i*Math.PI/180)]);
@@ -261,4 +264,37 @@ test('slot parameter edits change the solid and reject a floor or wall outside t
   const b=buildFrustumSlot(cad,{...original,floor:original.floor-.07});
   try{assert.ok(cad.check(b).valid&&cad.check(b).volume<cad.check(a).volume);}
   finally{b.delete();a.delete();}
+});
+
+const crossBoreFront=polygon(53,28,197,172);
+const crossBoreOpening=polygon(89,40,161,112);
+const taperedDashes=(a,b)=>Array.from({length:8},(_,i)=>{
+  const at=f=>a.map((v,k)=>v+(b[k]-v)*f);
+  return [at(i/8),at(Math.min(1,(i+.61)/8))];
+});
+const crossBoreInput=(rings=[72,26,58])=>fixture([crossBoreFront,crossBoreOpening,
+  ...taperedDashes([67,28],[99,172]),...taperedDashes([183,28],[151,172])],
+  rings.map(radius=>round(125,100,radius)),{sharedPaper:true});
+
+test('the crossed bore keeps two true openings, hidden front slopes and STEP integrity',async()=>{
+  const result=await reconstruct(crossBoreInput(),kernel,()=>{});
+  assert.equal(result.route,'cross-bore-photo',JSON.stringify(result.error));
+  const [candidate]=result.candidates;
+  assert.equal(candidate.params.outerBottom,candidate.params.outerTop);
+  assert.equal(candidate.params.depth,candidate.params.height);
+  assert.equal(candidate.params.direction,'y');
+  assert.ok(candidate.audit.valid&&candidate.audit.solids===1);
+  assert.ok(candidate.checks.every(check=>check.passed));
+  assert.ok(candidate.roundTripChecks.every(check=>check.passed));
+  assert.equal(candidate.projections.front.lines.filter(l=>l.kind==='hidden').length,2);
+  assert.equal(candidate.checks.find(check=>check.view==='top').matched,3);
+  assert.ok(candidate.projections.left.lines.some(l=>l.kind==='hidden'));
+});
+
+test('the crossed bore asks for missing nested-rim evidence and rejects invalid cutter dimensions',()=>{
+  assert.match(recognizeCrossBore(crossBoreInput([72,58]),tolerance)?.error,/三个同心圆/);
+  const measured=recognizeCrossBore(crossBoreInput(),tolerance);
+  assert.ok(measured?.params);
+  assert.throws(()=>validateCrossBore({...measured.params,depth:2*measured.params.height}),/深度/);
+  assert.throws(()=>validateCrossBore({...measured.params,width:1.5}),/方孔/);
 });

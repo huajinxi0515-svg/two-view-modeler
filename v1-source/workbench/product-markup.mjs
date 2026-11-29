@@ -8,7 +8,7 @@ export function productMarkup(html,runtime='<script type="module" src="./product
           <svg viewBox="0 0 32 32" aria-hidden="true"><path d="m16 4 11 6.5v11L16 28 5 21.5v-11L16 4Zm0 12L5 10.5M16 16l11-5.5M16 16v12"/><path d="m11 8 11 6"/></svg>
           <span>机械制图助手</span>
         </a>
-        <div class="product-links"><a href="#product-help">使用帮助</a><span>V2.0-A</span></div>
+        <div class="product-links"><a href="#product-help">使用帮助</a><span>V2.0-B</span></div>
       </header>
       <nav class="product-steps" aria-label="建模流程">
         <ol>

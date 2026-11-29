@@ -1,7 +1,7 @@
 import {components,circle} from '../round.mjs';
 import {cross,minus,vectorize,joinAndClassify} from '../experiments/phase03-8/vectorize.mjs';
 import {inkMask} from './sheet-recognition.mjs';
-import {mapPoint} from './sheet-coordinates.mjs';
+import {measureNestedRim,refineRim,rimObservation,sourcePoints} from './photo-rims.mjs';
 import {compareProjection} from './curve-projection.mjs';
 
 const turn=2*Math.PI;
@@ -10,14 +10,6 @@ const midpoint=(a,b)=>a.map((value,axis)=>(value+b[axis])/2);
 const pair=(points,a,b,axis)=>mean([points[a][axis],points[b][axis]]);
 const distance=(a,b)=>Math.hypot(...minus(a,b));
 const circleCurve=(center,radius,startAngle=0,sweepAngle=turn)=>({kind:'edge',geometry:'CIRCLE',center,radius,startAngle,sweepAngle});
-
-function sourcePoints(source,points){
-  const {metadata}=source;
-  const mapping=metadata.mapping?.rasterToOriginal;
-  return {pixels:points,originalPixels:mapping?
-    points.map(([x,y])=>mapPoint(mapping,[x+.5,y+.5])):null,
-    filename:metadata.filename??null,sha256:metadata.sha256??null};
-}
 
 function orderedProfile(ring,ids){
   if(ring.length!==8)return null;
@@ -91,57 +83,6 @@ function frontProfile(source,threshold){
     })}};
 }
 
-// Sample separated angular stations. Crossed axes and a touching page border do
-// not get more votes for being long or thick. This also finds a fragmented rim.
-function rimPoints(mask,[cx,cy,rx,ry],reach){
-  const points=[];
-  for(let station=0;station<96;station++){
-    const angle=station*turn/96,co=Math.cos(angle),si=Math.sin(angle);
-    const radius=Math.hypot(rx*co,ry*si);
-    const at=delta=>[cx+(1+delta/radius)*rx*co,cy+(1+delta/radius)*ry*si];
-    const runs=[];
-    let start=null;
-    for(let delta=-reach;delta<=reach+1;delta++){
-      const [x,y]=at(delta).map(Math.round);
-      const marked=delta<=reach&&x>=0&&x<mask.w&&y>=0&&y<mask.h&&mask.ink[y*mask.w+x];
-      if(marked){start??=delta;continue;}
-      if(start===null)continue;
-      const thickness=delta-start;
-      if(thickness<=Math.max(6,radius*.115)&&start>-reach&&delta<=reach)
-        runs.push((start+delta-1)/2);
-      start=null;
-    }
-    if(runs.length){
-      const nearest=runs.reduce((a,b)=>Math.abs(a)<=Math.abs(b)?a:b);
-      points.push({station,point:at(nearest)});
-    }
-  }
-  return points;
-}
-
-function refineRim(mask,guess){
-  let model=guess.slice();
-  const span=Math.min(model[2],model[3]);
-  for(const fraction of [.20,.10,.06]){
-    const stations=rimPoints(mask,model,Math.max(5,Math.ceil(span*fraction)));
-    if(stations.length<38)return null;
-    const loss=([x,y,rx,ry])=>stations.reduce((sum,{point:[u,v]})=>
-      sum+Math.min(.004,(Math.hypot((u-x)/rx,(v-y)/ry)-1)**2),0);
-    for(const step of [span*fraction*.30,span*fraction*.12,span*fraction*.045]){
-      for(let pass=0;pass<2;pass++)for(let axis=0;axis<4;axis++){
-        let best=loss(model);
-        for(const sign of [-1,1]){
-          const test=model.map((value,i)=>value+(axis===i?sign*step:0));
-          const error=loss(test);
-          if(error<best){model=test;best=error;}
-        }
-      }
-    }
-  }
-  const stations=rimPoints(mask,model,Math.max(4,Math.ceil(span*.075)));
-  return {model,stations};
-}
-
 function planRims(source,front,threshold){
   const mask=inkMask(source.image,threshold,!source.metadata.lineEdits);
   const outer=components(mask).slice(0,6).flatMap(part=>{
@@ -155,16 +96,9 @@ function planRims(source,front,threshold){
   const [cx,cy,rx,ry]=big.model;
   if(rx/ry<.80||rx/ry>1.25||cx-rx<1||cy-ry<1||cx+rx>=mask.w-1||cy+ry>=mask.h-1)return unclear;
   const ratio=front.parameters.topRadius*2;
-  const guess=[cx,cy,rx*ratio,ry*ratio];
-  let small=refineRim(mask,guess),basis='printed-ink';
-  if(mask.color&&(!small||small.stations.length<53)){
-    // The inside rim may be faint. Recover from local contrast only if the
-    // same conic also has independent chromatic support in the original.
-    small=refineRim(inkMask(source.image,threshold,false),guess);
-    if(small&&rimPoints(mask,small.model,Math.max(5,Math.ceil(Math.min(rx,ry)*.05))).length<29)return unclear;
-    basis='contrast-with-colored-corroboration';
-  }
-  if(!small||small.stations.length<53)return unclear;
+  const measured=measureNestedRim(source,threshold,mask,big.model,ratio);
+  if(!measured)return unclear;
+  const {rim:small,basis}=measured;
   const project=([x,y])=>[.5+(x-cx)/(2*rx),-.5-(y-cy)/(2*ry)];
   const [x,y,r,s]=small.model,center=project([x,y]);
   const radius=mean([r/(2*rx),s/(2*ry)]);
@@ -173,10 +107,7 @@ function planRims(source,front,threshold){
   const quadrants=Array.from({length:4},(_,i)=>small.stations.filter(({station})=>Math.floor(station/24)===i).length);
   if(quadrants.some(n=>n<8))return unclear;
   return {center,radius,outer:circleCurve([.5,-.5],.5),inner:circleCurve(center,radius),width:2*rx,
-    rings:[big,small].map(({model:[u,v,a,b],stations})=>({
-      ...sourcePoints(source,[[u,v],[u+a,v],[u,v+b]]),supportedStations:stations.length,
-      samplePixels:stations.map(({point})=>point),axisRadii:[a,b]
-    })),
+    rings:[big,small].map(rim=>rimObservation(source,rim)),
     basis,innerStations:small.stations.map(({point})=>project(point))};
 }
 

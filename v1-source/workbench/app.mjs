@@ -5,6 +5,7 @@ import {SheetImport} from './sheet-ui.mjs';
 import {LineEditor} from './line-editor.mjs';
 import {kernelRequest,openWorker} from './runtime.mjs';
 import {validateFrustumSlot} from './frustum-slot.mjs';
+import {validateCrossBore} from './cross-bore.mjs';
 
 const get=id=>document.getElementById(id);
 const picker=get('candidate');
@@ -14,7 +15,7 @@ const projectionSlots=Array.from(document.querySelectorAll('.projected'));
 const controls=Array.from(document.querySelectorAll('[data-camera],[data-direction],[data-zoom],#reset'));
 let generation=0,task,models=[],viewer;
 let editedViews=new Set();
-let roundEvidence,frustumEvidence,frustumOverride;
+let roundEvidence,frustumEvidence,frustumOverride,crossBoreEvidence,crossBoreOverride;
 function progress(stage,message) {
   get('status').textContent=message;
   const step={waiting:0,reading:1,recognition:2,geometry:3,completed:4,error:4}[stage];
@@ -55,6 +56,9 @@ function paintRecognition(items=null,revised=false){
 
 function inputsChanged({keepDepth=false}={}) {
   frustumEvidence=null;
+  crossBoreEvidence=null;
+  crossBoreOverride=null;
+  get('cross-bore-error').textContent='';
   frustumOverride=null;
   get('frustum-parameter-error').textContent='';
   if(confirmation)confirmation.checked=false;
@@ -120,6 +124,7 @@ function showModels(candidates,selected=0){
   if(candidates.length)picker.value=String(selected);
   showCandidate();
   showFrustumControls();
+  showCrossBoreControls();
 }
 
 function showCandidate() {
@@ -172,7 +177,7 @@ function showCandidate() {
       const summary=document.createElement('span');
       summary.className='check-details';
       summary.textContent=check.partial?
-        '保留弧采样 '+check.matched+'/'+check.observed+' · 补全 '+check.additions+' 段':
+        (check.observation==='circles'?'给定圆口 ':'保留弧采样 ')+check.matched+'/'+check.observed+' · 补全 '+check.additions+' 段':
         '缺线 '+check.missing+' · 多线 '+check.extra+' · 显隐冲突 '+check.visibility+
         (Number.isFinite(check.bboxError)?' · 边界误差 '+check.bboxError.toFixed(4):'');
       slot.querySelector('.view-status').append(summary);
@@ -183,6 +188,7 @@ function showCandidate() {
 
 function finish(data,onReviewed){
   frustumEvidence=data.frustumSlot;
+  crossBoreEvidence=data.crossBore;
   stop();
   if(data.recognition)paintRecognition(data.recognition,data.revisedRecognition);
   if(data.selectionQuality){
@@ -236,6 +242,7 @@ function startAnalysis({inspect=false,onReviewed}={}){
       input.boreDepthFraction=boreDepth.valueAsNumber/100;
     }
     if(frustumOverride)input.frustumSlot=frustumOverride;
+    if(crossBoreOverride)input.crossBore=crossBoreOverride;
     editedViews=new Set(input.views.filter(view=>view.metadata.lineEdits).map(view=>view.metadata.view));
     input.threshold=Number(get('threshold').value);
     input.inspectSelections=inspect;
@@ -298,6 +305,38 @@ get('frustum-reset').addEventListener('click',()=>{
 get('frustum-download').addEventListener('click',()=>{
   if(frustumEvidence)
     download(new Blob([JSON.stringify(frustumEvidence,null,2)],{type:'application/json'}),'切口圆台-识别与投影证据.json');
+});
+const crossBoreFields=['height','outerBottom','outerTop','innerBottom','innerTop','depth','width','boreHeight','center','bottom'];
+function showCrossBoreControls(){
+  const box=get('cross-bore-controls'),form=get('cross-bore-parameters');
+  const params=crossBoreEvidence?.parameters;
+  box.hidden=!params||!models.length;
+  if(box.hidden){box.open=false;return;}
+  for(const name of crossBoreFields)form.elements.namedItem(name).value=(params[name]*100).toFixed(2);
+  form.elements.namedItem('direction').value=params.direction;
+  get('cross-bore-reset').disabled=!crossBoreEvidence.manual;
+}
+
+get('cross-bore-parameters').addEventListener('submit',event=>{
+  event.preventDefault();
+  const form=event.currentTarget;
+  const params=Object.fromEntries(crossBoreFields.map(name=>[name,form.elements.namedItem(name).valueAsNumber/100]));
+  // Rounding the displayed height and depth together must preserve a through bore.
+  params.direction=form.elements.namedItem('direction').value;
+  try{validateCrossBore(params);}
+  catch(error){get('cross-bore-error').textContent=error.message;return;}
+  crossBoreOverride=params;
+  get('cross-bore-error').textContent='';
+  startAnalysis();
+});
+get('cross-bore-reset').addEventListener('click',()=>{
+  crossBoreOverride=null;
+  get('cross-bore-error').textContent='';
+  startAnalysis();
+});
+get('cross-bore-download').addEventListener('click',()=>{
+  if(crossBoreEvidence)
+    download(new Blob([JSON.stringify(crossBoreEvidence,null,2)],{type:'application/json'}),'双孔回转体-识别与投影证据.json');
 });
 get('generate').addEventListener('click',generate);
 confirmation?.addEventListener('change',()=>{get('generate').disabled=Boolean(task)||!ready()||!confirmed();});

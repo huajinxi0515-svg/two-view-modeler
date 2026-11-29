@@ -14,7 +14,10 @@ assert.ok(photo&&browserPath,'Supply the original page photograph and browser ex
 const server=entry?null:await preview({configFile:'vite.config.mjs',preview:{host:'127.0.0.1',port:4191,strictPort:true},
   build:{outDir:'materials/v1-release/dist'}});
 const url=entry?pathToFileURL(resolve(entry)).href:'http://127.0.0.1:4191/';
-const output=resolve('materials/v2a',name);
+const crossBore=process.env.V2_TEST_CASE==='cross-bore';
+const route=crossBore?'cross-bore-photo':'frustum-slot-photo';
+const panel=crossBore?'cross-bore':'frustum';
+const output=resolve('materials',crossBore?'v2b':'v2a',name);
 await mkdir(output,{recursive:true});
 let browser;
 const evidence=[];
@@ -33,7 +36,7 @@ try{
     const generated=async()=>{
       await page.waitForFunction(()=>['completed','error'].includes(document.querySelector('#status').dataset.stage),null,{timeout:55000});
       assert.equal(await state.getAttribute('data-stage'),'completed',await state.textContent()+' '+await page.locator('#note').textContent());
-      assert.equal(await state.getAttribute('data-route'),'frustum-slot-photo');
+      assert.equal(await state.getAttribute('data-route'),route);
       await page.locator('#model[data-ready=true]').waitFor();
     };
     const download=async(selector,filename)=>{
@@ -94,19 +97,26 @@ try{
       assert.notDeepEqual(await model.screenshot(),rotated);
       await page.locator('#reset').click();
       await screenshot('model');
-      await page.locator('#frustum-controls summary').click();
-      await download('#frustum-download','observations.json');
+      await page.locator('.model-frame').screenshot({path:join(output,width+'-model-only.png')});
+      await page.locator('.projections').screenshot({path:join(output,width+'-projections.png')});
+      await page.locator('#'+panel+'-controls summary').click();
+      await download('#'+panel+'-download','observations.json');
       if(!mobile){
-        const widthInput=page.locator('#frustum-parameters input[name=width]');
-        const original=Number(await widthInput.inputValue());
-        await widthInput.fill(String(original+5));
-        await page.getByRole('button',{name:'应用参数并重新生成'}).click();
+        if(crossBore){
+          await page.locator('#cross-bore-parameters select[name=direction]').selectOption('x');
+          await page.getByRole('button',{name:'应用双孔参数并重新生成'}).click();
+        }else{
+          const widthInput=page.locator('#frustum-parameters input[name=width]');
+          const original=Number(await widthInput.inputValue());
+          await widthInput.fill(String(original+5));
+          await page.getByRole('button',{name:'应用参数并重新生成'}).click();
+        }
         await generated();
-        await page.locator('#frustum-controls summary').click();
+        await page.locator('#'+panel+'-controls summary').click();
         assert.match(await page.locator('#candidate-status').textContent(),/手调参数/);
         assert.match(await statusFor('front'),/有差异/);
         await screenshot('manual');
-        await page.locator('#frustum-reset').click();
+        await page.locator('#'+panel+'-reset').click();
         await generated();
         assert.match(await statusFor('front'),/原图核对通过/);
       }
@@ -116,13 +126,24 @@ try{
       await screenshot('export');
       assert.deepEqual(errors,[]);
       const details=JSON.parse(await readFile(join(output,width+'-observations.json'),'utf8'));
-      assert.ok(details.source.front.originalPixels.length);
-      assert.ok(details.source.top.every(r=>r.originalPixels.length));
+      if(crossBore){
+        assert.ok(details.observations.front.every(line=>line.originalPixels.length));
+        assert.ok(details.observations.top.every(r=>r.originalPixels.length));
+        const p=details.parameters;
+        assert.equal(p.outerBottom,p.outerTop);
+        assert.equal(p.depth,p.height);
+        assert.equal(p.direction,'y');
+        assert.equal(details.checks.top.matched,3);
+        assert.equal(details.front.lines.filter(line=>line.kind==='hidden').length,2);
+      }else{
+        assert.ok(details.source.front.originalPixels.length);
+        assert.ok(details.source.top.every(r=>r.originalPixels.length));
+      }
       assert.ok(details.checks.front.passed&&details.checks.top.passed);
       assert.equal(details.checks.top.partial,true);
       assert.ok(details.roundTrip.every(check=>check.passed&&check.tolerance===1e-6));
       evidence.push({width,photo:resolve(photo),cropBefore:beforeCrop,parameters:details.parameters,
-        calibration:details.features,checks:details.checks,roundTrip:details.roundTrip.map(({view,passed})=>({view,passed}))});
+        calibration:details.geometryEvidence??details.features,checks:details.checks,roundTrip:details.roundTrip.map(({view,passed})=>({view,passed}))});
     }catch(error){await screenshot('failure');throw error;}
     finally{await page.close();}
   }
@@ -136,6 +157,7 @@ try{
         assert.ok(replay.audit.valid&&replay.audit.solids===1);
         assert.ok(replay.roundTripChecks.every(check=>check.passed));
         assert.ok(replay.projections.top.curves.filter(({geometry})=>geometry==='CIRCLE').length>=3);
+        if(crossBore)assert.ok(replay.projections.left.lines.some(line=>line.kind==='hidden'));
         const stl=await readFile(join(output,row.width+'-model.stl'));
         assert.equal(stl.length,84+stl.readUInt32LE(80)*50);
         Object.assign(row,{readback:replay.audit,stepBytes:file.length,stlTriangles:stl.readUInt32LE(80)});
