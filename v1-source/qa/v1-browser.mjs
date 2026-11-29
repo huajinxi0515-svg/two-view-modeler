@@ -2,15 +2,18 @@ import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {mkdir,readFile,writeFile} from 'node:fs/promises';
 import {resolve,join} from 'node:path';
+import {pathToFileURL} from 'node:url';
 import {preview} from 'vite';
 import {loadKernel} from '../workbench/kernel-node.mjs';
 
 const require=createRequire(import.meta.url);
 const {chromium}=require(process.env.BUNDLED_PLAYWRIGHT??'playwright');
-const server=await preview({configFile:'vite.config.mjs',preview:{host:'127.0.0.1',port:4189,strictPort:true},
+const offlineEntry=process.env.V1_TEST_ENTRY;
+const external=process.env.V1_TEST_URL;
+const server=offlineEntry||external?null:await preview({configFile:'vite.config.mjs',preview:{host:'127.0.0.1',port:4189,strictPort:true},
   build:{outDir:'materials/v1-release/dist'}});
-const address='http://127.0.0.1:4189/';
-const output=resolve('materials/v1-release/qa');
+const address=offlineEntry?pathToFileURL(resolve(offlineEntry)).href:external??'http://127.0.0.1:4189/';
+const output=resolve('materials/v1-release',offlineEntry?'qa-offline':'qa');
 const photo=resolve(process.argv[2]??'samples/benchmark-v1/cases/holdout/4-18/input/question_region_candidate.jpg');
 const models=[];
 await mkdir(output,{recursive:true});
@@ -19,7 +22,8 @@ try{
   browser=await chromium.launch({executablePath:process.env.TEST_BROWSER_EXECUTABLE,args:['--enable-unsafe-swiftshader']});
   for(const width of [1440,1024,390,375]){
     const mobile=width<600;
-    const page=await browser.newPage({viewport:{width,height:mobile?844:1000},hasTouch:mobile,isMobile:mobile,locale:'zh-CN'});
+    const page=await browser.newPage({viewport:{width,height:mobile?844:1000},hasTouch:mobile,isMobile:mobile,locale:'zh-CN',
+      offline:Boolean(offlineEntry)});
     try{
       const errors=[];
       page.on('pageerror',err=>errors.push(err.message));
@@ -154,5 +158,5 @@ try{
   await writeFile(join(output,'browser-results.json'),JSON.stringify(models,null,2)+'\n');
 }finally{
   await browser?.close();
-  await new Promise(onClose=>server.httpServer.close(onClose));
+  if(server)await new Promise(onClose=>server.httpServer.close(onClose));
 }

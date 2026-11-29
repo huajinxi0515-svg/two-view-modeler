@@ -5,11 +5,11 @@ on:
   workflow_dispatch:
     inputs:
       target:
-        description: 'artifact builds only, preview keeps the current root, release promotes V1'
+        description: 'artifact builds only, preview adds V1 alongside the current root'
         required: true
         type: choice
         default: artifact
-        options: [artifact, preview, release]
+        options: [artifact, preview]
 
 permissions:
   contents: read
@@ -28,7 +28,8 @@ jobs:
         working-directory: v1-source
         run: |
           npm ci
-          node qa/build-v1.mjs
+          npm test
+          npm run build
       - uses: actions/upload-artifact@v4
         with:
           name: mechanical-drawing-v1
@@ -36,38 +37,26 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
       - name: Assemble Pages artifact
-        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.target != 'artifact'
-        env:
-          TARGET: ${{ inputs.target }}
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.target == 'preview'
         run: |
           set -eu
           v1=v1-source/materials/v1-release/dist
           stage="$RUNNER_TEMP/mechanical-pages"
           mkdir -p "$stage"
-          case "$TARGET" in
-            preview)
-              rsync -a --exclude='/.git/' --exclude='/.github/' --exclude='/v1-source/' ./ "$stage/"
-              test ! -e "$stage/v1"
-              mkdir "$stage/v1"
-              cp -a "$v1/." "$stage/v1/"
-              cmp index.html "$stage/index.html"
-              diff -qr assets "$stage/assets"
-              cmp offline.js "$stage/offline.js"
-              ;;
-            release)
-              cp -a "$v1/." "$stage/"
-              mkdir "$stage/legacy"
-              cp -a index.html offline.js assets "$stage/legacy/"
-              ;;
-            *) exit 1 ;;
-          esac
+          rsync -a --exclude='/.git/' --exclude='/.github/' --exclude='/v1-source/' ./ "$stage/"
+          test ! -e "$stage/v1"
+          mkdir "$stage/v1"
+          cp -a "$v1/." "$stage/v1/"
+          cmp index.html "$stage/index.html"
+          diff -qr assets "$stage/assets"
+          cmp offline.js "$stage/offline.js"
       - uses: actions/upload-pages-artifact@v3
-        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.target != 'artifact'
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.target == 'preview'
         with:
           path: ${{ runner.temp }}/mechanical-pages
 
   deploy:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.target != 'artifact'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.target == 'preview'
     needs: build
     runs-on: ubuntu-latest
     permissions:

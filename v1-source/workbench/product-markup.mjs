@@ -1,10 +1,10 @@
-export function productMarkup(html){
+export function productMarkup(html,runtime='<script type="module" src="./product-entry.mjs"></script>'){
   return html.replace('<title>两视图机械制图工作台</title>',
     '<title>机械制图助手</title><meta name="description" content="上传机械制图题图，确认正投影视图，生成并核对三维模型。">')
     .replace('<body>','<body class="cad-product" data-v1-step="1">')
     .replace('<header><h1>两视图机械制图工作台</h1><!-- WORKBENCH_NAV --></header>',`
       <header class="product-bar">
-        <a class="brand" href="./" aria-label="机械制图助手首页">
+        <a class="brand" href="#v1-top" aria-label="回到工作台顶部">
           <svg viewBox="0 0 32 32" aria-hidden="true"><path d="m16 4 11 6.5v11L16 28 5 21.5v-11L16 4Zm0 12L5 10.5M16 16l11-5.5M16 16v12"/><path d="m11 8 11 6"/></svg>
           <span>机械制图助手</span>
         </a>
@@ -27,6 +27,7 @@ export function productMarkup(html){
         <button type="button" id="v1-separate" aria-pressed="false">独立视图</button>
       </div>
     `)
+    .replace('<main>','<main id="v1-top">')
     .replace('<div class="sheet-controls">',`
       <div class="upload-zone" id="v1-drop">
         <div class="upload-mark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17H5a4 4 0 0 1 0-8h1a6 6 0 0 1 11.6-1.4A4.8 4.8 0 0 1 19 17h-2M12 20v-9m-3.5 3.5L12 11l3.5 3.5"/></svg></div>
@@ -45,11 +46,13 @@ export function productMarkup(html){
       <div class="workspace">
     `)
     .replace('<section class="panel" aria-labelledby="model-title">','<section class="panel model-panel" aria-labelledby="model-title">')
+    .replace('<p id="candidate-status" role="status"></p>','<p id="candidate-status" role="status"></p><p id="v1-projection-result" hidden></p>')
     .replace('id="selection-overlay" aria-label="可编辑选区"','id="selection-overlay" tabindex="0" aria-label="可编辑选区。方向键移动，Shift 加方向键缩放，Alt 加快调整"')
     .replace('<section class="panel toolbar"',`
       <div class="v1-nextbar" id="v1-nextbar">
-        <div><strong>核对题图来源</strong><p id="v1-confirm-help">只选择同一小题的视图。整页照片中的其他题目请留在待归位或标为其他。</p></div>
-        <label><input id="v1-confirmation" type="checkbox" aria-describedby="v1-confirm-help" disabled>已核对视图属于同一小题</label>
+        <div><strong>核对已选视图</strong><ul id="v1-view-checklist" aria-label="已准备的视图"></ul>
+          <p id="v1-confirm-help" role="status">请先准备至少两个视图。</p></div>
+        <label><input id="v1-confirmation" type="checkbox" aria-describedby="v1-confirm-help" disabled>这些视图属于同一小题</label>
       </div>
       <div class="v1-forward"><button id="v1-back" type="button">上一步</button><button id="v1-next" class="primary" type="button" disabled>下一步</button></div>
       <section class="panel toolbar"`)
@@ -62,6 +65,6 @@ export function productMarkup(html){
         <span>照片在当前浏览器处理</span>
       </section>
       <details class="notice licenses"><summary>第三方许可证`)
-    .replace('<!-- WORKBENCH_RUNTIME -->','<script type="module" src="./product-entry.mjs"></script>');
+    .replace('<!-- WORKBENCH_RUNTIME -->',()=>runtime);
 }
 

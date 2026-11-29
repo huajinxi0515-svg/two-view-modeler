@@ -141,6 +141,16 @@ function showCandidate() {
   get('stl').disabled=!(candidate?.step||candidate?.exportable);
   get('candidate-status').textContent=candidate?
     (candidate.kind==='solid'?'STEP 实体回读通过。':'闭合网格。')+' '+candidate.status:'';
+  const result=get('v1-projection-result');
+  if(result){
+    const differences=candidate?.checks.filter(check=>!check.passed).map(check=>labels[check.view]);
+    const pending=candidate?selectedViews().filter(editor=>!candidate.checks.some(check=>check.view===editor.view)):null;
+    const notes=[];
+    if(differences?.length)notes.push(differences.join('、')+'与输入有差异，模型供复核。');
+    if(pending?.length)notes.push(pending.map(editor=>labels[editor.view]).join('、')+'尚未完整核对。');
+    result.hidden=!notes.length;
+    result.textContent=notes.join(' ');
+  }
   canvas.dataset.candidate=candidate?picker.value:'';
   get('volume').textContent=candidate?'归一化体积 '+candidate.audit.volume.toFixed(5):'';
   for(const slot of projectionSlots){
@@ -183,7 +193,7 @@ function finish(data,onReviewed){
   get('quality').textContent=[...warnings,...(data.selectionQuality??[]).flatMap(({view,info})=>
     info.messages.length?[labels[view]+'：'+info.messages.join(' ')]:[])].join(' ');
   if(data.selectionOnly){
-    progress('waiting','已更新裁图和图线。补充另一个视图后可进行建模。');
+    progress('waiting',ready()?'已更新裁图和图线。确认视图后可进行建模。':'已更新裁图和图线。补充另一个视图后可进行建模。');
     return;
   }
   if(data.error||!data.candidates?.length){

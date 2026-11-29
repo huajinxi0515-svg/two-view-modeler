@@ -75,7 +75,7 @@ export class SheetImport {
       });
       editor.panel.addEventListener('cropchange',()=>this.refreshRows());
       editor.input.addEventListener('change',()=>{
-        if(!this.running)return;
+        if(this.status.dataset.state!=='running')return;
         ++this.version;
         this.fail('已切换到分图上传。');
       },{capture:true});

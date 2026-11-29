@@ -173,6 +173,48 @@ function elevation(view){
   },seams:[{kind:'edge',from:a1,to:a4}]};
 }
 
+function taperedElevation(view,tolerance){
+  const [part]=view.parts;
+  if(!part)return null;
+  const [l,t,r,b]=part.bounds,span=r-l;
+  if(span<40||b-t<24)return null;
+  const rows=new Map();
+  for(const p of part.queue){
+    const x=p%view.w,y=Math.floor(p/view.w);
+    const row=rows.get(y)??{l:x,r:x,count:0};
+    row.l=Math.min(row.l,x);
+    row.r=Math.max(row.r,x);
+    row.count++;
+    rows.set(y,row);
+  }
+  const horizontal=[...rows].filter(([,row])=>row.count>span*.20).map(([y])=>y);
+  const midpoint=(t+b)/2;
+  const upper=horizontal.filter(y=>y<midpoint),lower=horizontal.filter(y=>y>midpoint);
+  if(!upper.length||!lower.length)return null;
+  const crown=median(upper),base=median(lower),height=base-crown;
+  if(height<20)return null;
+  const sideAt=fraction=>{
+    const interval=Math.max(2,Math.floor(height*.06));
+    const y=Math.round(crown+height*fraction);
+    const samples=Array.from({length:interval*2+1},(_,i)=>rows.get(y+i-interval)).filter(Boolean);
+    return samples.length>=interval?[median(samples.map(row=>row.l)),median(samples.map(row=>row.r))]:null;
+  };
+  const upperSide=sideAt(.25),lowerSide=sideAt(.75);
+  if(!upperSide||!lowerSide)return null;
+  const ends=upperSide.map((x,i)=>{
+    const difference=(lowerSide[i]-x)/2;
+    return [x-difference,lowerSide[i]+difference];
+  });
+  const [[topL,baseL],[topR,baseR]]=ends;
+  const width=baseR-baseL,topWidth=topR-topL;
+  if(topWidth<width*.15||topWidth>width*.92||
+    Math.abs(topL+topR-baseL-baseR)>(width*tolerance*2))return null;
+  const ring=[[topL,crown],[topR,crown],[baseR,base],[baseL,base]];
+  if(!ring.every(([x,y])=>x>=1&&x<view.w-1&&y>=1&&y<view.h-1))return null;
+  if(!edges(ring).every(line=>strokeSupport(view,line)))return null;
+  return {ring,span:width,ratio:topWidth/width,height:height/width,baseL,base};
+}
+
 function distance(point,{from,to}){
   const [dx,dy]=to.map((value,i)=>value-from[i]);
   const [x,y]=point.map((value,i)=>value-from[i]);
@@ -213,11 +255,11 @@ function straightInkBand(view,{from,to},slack,span){
   return radii.length>=9?Math.max(slack,median(radii)):slack;
 }
 
-function inspectInk(view,lines,circles,span){
+function inspectInk(view,lines,circles,span,extraAxes=[]){
   // Permit the raster stroke thickness, but compare metric dimensions with
   // the unchanged projection tolerance later.
   const slack=Math.max(2.25,span*.012);
-  const drafting=new Set(findCircleCenterlines(view.ink,view.w,view.h,circles).flatMap(line=>line.pixels));
+  const drafting=new Set([...findCircleCenterlines(view.ink,view.w,view.h,circles),...extraAxes].flatMap(line=>line.pixels));
   const lineBands=lines.map(line=>line.kind==='hidden'?slack:straightInkBand(view,line,slack,span));
   const bands=circles.map(({x,y,rad})=>{
     const cap=Math.max(slack,Math.min(rad*.05,span*.023)),samples=[];
@@ -340,6 +382,46 @@ export function recognizeRoundPhotos(input,tolerance){
   const diagnostics={parameters:null,views:{top:{...plan,transform:top.transform,source:top.metadata},
     front:{source:front.metadata,transform:front.transform}},checks:[]};
   const reject=reason=>({diagnostics:{...diagnostics,reason}});
+  if(plan.roundStock&&plan.circles.length===1){
+    const tapered=taperedElevation(front,tolerance);
+    if(tapered){
+      const outer=plan.outerCircle,inner=plan.circles[0];
+      const span=plan.width,ratio=inner.rad/outer.rad;
+      const {l,t,r,b}=plan.box;
+      if(l<1||t<1||r>=top.w-1||b>=top.h-1)return reject('圆台俯视轮廓靠近裁图边界。请扩大裁框。');
+      if(Math.hypot(inner.x-outer.x,inner.y-outer.y)>span*tolerance||
+        Math.abs(tapered.ratio-ratio)>tolerance||
+        input.sharedPaper&&Math.abs(tapered.span/span-1)>tolerance)
+        return reject('主视梯形与俯视双圆的中心、直径比例或共有宽度不一致。');
+      const topMap=([x,y])=>[(x-plan.box.l)/span,(plan.box.t-y)/span];
+      const rims=[outer,inner];
+      if(rims.some(c=>c.rms>Math.max(1.5,span*tolerance))||!inspectInk(top,[],rims,span).passed)
+        return reject('圆台俯视存在未核实的额外线条。请核对中心线、点位标注和裁框。');
+      const references=[evidenceDrawing('top',null,[],topMap,span,rims,false)];
+      const checkElevation=(image,profile,role)=>{
+        const center=(profile.ring[2][0]+profile.ring[3][0])/2;
+        const axisEvidence={x:center,y:profile.base-profile.height*profile.span/2,rad:profile.height*profile.span/2};
+        const ink=inspectInk(image,edges(profile.ring),[],profile.span,
+          findCircleCenterlines(image.ink,image.w,image.h,[axisEvidence]));
+        if(!ink.passed)return false;
+        const convert=([x,y])=>[(x-profile.baseL)/profile.span,(profile.base-y)/profile.span];
+        references.push(evidenceDrawing(role,profile.ring,[],convert,profile.span,[],false));
+        return true;
+      };
+      if(!checkElevation(front,tapered,'front'))return reject('圆台主视存在未核实的额外线条。请核对点位标注和裁框。');
+      if(leftSource){
+        const left=prepare(leftSource,input.threshold),side=taperedElevation(left,tolerance);
+        if(!side||Math.abs(side.ratio-ratio)>tolerance||Math.abs(side.height-tapered.height)>tolerance||
+          input.sharedPaper&&Math.abs(side.span/span-1)>tolerance||!checkElevation(left,side,'left'))
+          return reject('左视图的圆台轮廓、直径比例或高度未能与主俯视核对。');
+      }
+      const params={type:'frustum',axis,stock:{height:tapered.height},circles:rims.map(c=>
+        ({center:topMap([c.x,c.y]),radius:c.rad/span}))};
+      const features=[{id:'frustum',type:'frustum',views:references.map(r=>r.view),
+        basis:{meridianRatio:tapered.ratio,diameterRatio:ratio},validation:'unverified'}];
+      return {params,references,diagnostics:{...diagnostics,parameters:params,features,references}};
+    }
+  }
   if(!profile)return reject('主视图缺少可核对的矩形侧面或单凸台轮廓。');
   const {box,boss}=profile,span=box.r-box.l;
   const height=(box.b-box.t)/span;
@@ -479,6 +561,7 @@ export function roundDrawing(drawing){
 export function buildRoundPhoto(kernel,{type,axis,stock,cylinder,circles,depth}){
   const make=(feature,z,height)=>kernel.makeCylinder(feature.radius,height,[...feature.center,z],axis);
   if(type==='cylinder')return make(cylinder,0,cylinder.height);
+  if(type==='frustum')return kernel.makeFrustum(.5,circles[1].radius,stock.height,[.5,-.5,0]);
   if(type==='blind-bore'&&(!(depth>0&&depth<stock.height)||circles.length!==1))
     throw Error('盲孔需要有效深度及单一孔口。');
   let body=stock.round?make(stock.round,0,stock.height):kernel.box([[0,1],[-stock.depth,0],[0,stock.height]]);

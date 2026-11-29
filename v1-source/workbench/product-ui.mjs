@@ -4,6 +4,8 @@ const numbers=[...document.querySelectorAll('.product-steps button')];
 const heading=document.querySelector('.product-heading h1');
 const forward=get('v1-next'),back=get('v1-back'),confirm=get('v1-confirmation');
 const generate=get('generate'),status=get('status'),sheetStatus=get('sheet-status');
+const slots=[...document.querySelectorAll('.photo')];
+const viewChecklist=get('v1-view-checklist');
 const modelPanel=document.querySelector('.model-panel');
 const modelActions=[document.querySelector('.state'),get('note'),document.querySelector('.toolbar'),forward.parentElement];
 const intakeAnchors=modelActions.map(element=>{
@@ -20,13 +22,26 @@ const pages=[
 let step=1,mode='sheet';
 
 function sync(){
-  const loaded=document.querySelectorAll('.photo .upload-placeholder[hidden]').length;
+  const selected=slots.map(slot=>slot.querySelector('.upload-placeholder').hidden);
+  const loaded=selected.filter(Boolean).length;
   const sheetReady=sheetStatus.dataset.state==='ready';
   const completed=status.dataset.stage==='completed';
-  const canClassify=sheetReady||loaded>0;
+  const canClassify=loaded>0||(mode==='sheet'&&sheetReady);
   const busy=['recognition','geometry','reading'].includes(status.dataset.stage);
   body.dataset.v1Scan=sheetStatus.dataset.state;
   confirm.disabled=loaded<2;
+  if(step===2){
+    viewChecklist.replaceChildren(...slots.map((slot,i)=>{
+      const item=document.createElement('li');
+      item.textContent=slot.querySelector('h3').textContent+' · '+(selected[i]?'已选':'待补');
+      item.dataset.selected=String(selected[i]);
+      return item;
+    }));
+    const help=get('v1-confirm-help');
+    const description=loaded<2?'至少需要两个正投影视图。可在下方补传图片，或为题图中的选区指定视图。':
+      '核对裁框完整，确认来自同一小题。未上传的视图会由模型推导。';
+    if(help.textContent!==description)help.textContent=description;
+  }
   const allowed=[true,canClassify,confirm.checked&&loaded>=2,completed];
   numbers.forEach((button,i)=>{
     button.disabled=!allowed[i]&&i+1!==step;
@@ -34,6 +49,7 @@ function sync(){
     else button.removeAttribute('aria-current');
   });
   back.hidden=step===1;
+  back.textContent=step===3&&status.dataset.stage==='error'?'返回调整视图':'上一步';
   forward.hidden=step===4;
   forward.textContent=['继续分类','确认并生成','检查与导出'][step-1]??'继续';
   forward.disabled=step===1?!canClassify:step===2?generate.disabled:!completed;

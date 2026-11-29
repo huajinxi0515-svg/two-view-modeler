@@ -29,6 +29,10 @@ export function createKernel(r,oc){
     finally{plane.delete()}
   }
   const box=bounds=>r.makeBox(bounds.map(a=>a[0]),bounds.map(a=>a[1]));
+  function makeFrustum(bottom,top,height,origin){
+    const profile=r.draw([0,0]).lineTo([bottom,0]).lineTo([top,height]).lineTo([0,height]).close();
+    return profile.sketchOnPlane('XZ',origin).revolve([0,0,1],{origin});
+  }
   function fromPlanar(item){
     const c=item.construction;
     if(c.type==='extrusion')return extrude(c.profile,c.axis,c.min,c.max);
@@ -83,5 +87,5 @@ export function createKernel(r,oc){
     }
   }
   return {extrude,box,fromPlanar,check,projection,
-    importSTEP:r.importSTEP,makeCylinder:r.makeCylinder};
+    importSTEP:r.importSTEP,makeCylinder:r.makeCylinder,makeFrustum};
 }

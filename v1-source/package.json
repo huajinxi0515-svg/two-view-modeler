@@ -4,18 +4,13 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "vite build",
-    "preview": "vite preview",
-    "dev:workbench": "vite --config vite.workbench.config.mjs",
-    "build:workbench": "vite build --config vite.workbench.config.mjs",
-    "preview:workbench": "vite preview --config vite.workbench.config.mjs",
-    "build:workbench-offline": "node workbench/build.mjs",
-    "typecheck": "tsc --noEmit",
-    "test": "node --test test.mjs enhanced.test.mjs phase1.test.mjs reconstruction.test.mjs confidence.test.mjs manual-lines.test.mjs sketch-solver.test.mjs",
-    "lint": "node --check app.mjs && node --check viewer.mjs && node --check worker.mjs && node --check engine.mjs && node --check grooves.mjs && node --check round.mjs && node --check bracket.mjs && node --check photo.mjs && node --check analyze.mjs && node --check export.mjs && node --check storage.mjs && node --check vite.config.mjs && node --check serve.mjs && node --check test.mjs && node --check qa/browser.mjs",
-    "package:pages": "node qa/package.mjs",
-    "benchmark": "node qa/benchmark.mjs"
+    "dev": "vite --config vite.workbench.config.mjs --mode product",
+    "build": "node qa/build-v1.mjs",
+    "preview": "vite preview --outDir materials/v1-release/dist --host 127.0.0.1",
+    "build:offline": "node workbench/build.mjs --product",
+    "test": "node --test test.mjs enhanced.test.mjs phase1.test.mjs reconstruction.test.mjs confidence.test.mjs manual-lines.test.mjs sketch-solver.test.mjs workbench/round-photo.test.mjs workbench/curve-projection.test.mjs",
+    "test:browser": "node qa/v1-browser.mjs",
+    "test:real": "node qa/real-v1-acceptance.mjs"
   },
   "dependencies": {
     "react": "^19.0.0",

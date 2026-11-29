@@ -1,22 +1,22 @@
 # 机械制图助手 V1.0
 
-本目录是当前两视图机械制图工作台的浏览器生产入口。照片和手动编辑在浏览器处理，复用现有视图检测、图线识别、候选求解、回投影和 STEP 回读验证。
+本目录是 two-view-modeler 的 V1.0 工作台。照片识别和几何计算在浏览器 Worker 中运行，复用 Replicad、Open CASCADE、正投影和 STEP 回读模块。
 
-## 本地预览
+## 运行
 
-使用 Node.js 22 和 npm。在本目录执行 `npm ci` 安装锁定依赖，再运行 `node qa/build-v1.mjs`。产物在 `materials/v1-release/dist`，需要通过普通静态 HTTP 服务器访问。Vite 也可直接预览。
+在本目录使用 Node.js 22，执行 `npm ci`、`npm test` 和 `npm run build`。生产构建输出到 `materials/v1-release/dist`。
 
 ```powershell
-npx vite preview --outDir materials/v1-release/dist
+npm run preview -- --port 4193 --strictPort --base /two-view-modeler/v1/
 ```
 
-## GitHub Pages
+浏览器打开 [本机预览](http://127.0.0.1:4193/two-view-modeler/v1/)。运行 `npm run build:offline` 可生成同一工作台的独立 HTML，Chrome 或 Edge 双击打开即可。
 
-- 交付分支推送只构建可下载的生产产物。流程不会部署到主站。
-- 要在现有 Pages 下审核，先合入源文件，再由管理员把 Pages 的 Source 设置为 GitHub Actions。从 main 手动选择 `preview`。旧入口的 HTML 和资源路径沿用，V1 在 `/two-view-modeler/v1/`。
-- 预览验收后再手动选择 `release`。这会把 V1 发布到站点根路径，旧入口保留在 `/two-view-modeler/legacy/`。
-- 构建使用相对 Vite 基路径，根路径和子路径采用同一产物。所有依赖包含在站点资源中。
+## 使用
 
-## 使用范围
+1. 上传整张题图，或分别上传主、俯、左视图。
+2. 核对裁框和分类。用触摸、鼠标或键盘调整选区，至少确认同题的两个视图。
+3. 生成模型，转动查看，切换候选和虚线。
+4. 核对输入投影及差异，导出可用的 STEP 或 STL。系统明确标注由模型推导的视图和待复核的结果。
 
-上传整张题图或独立视图，核对裁框和归属，确认来自同一小题后生成候选。通过实体写读和必要检查的候选提供 STEP。合格闭合网格可导出 STL。结果面板把核对通过的输入、显隐差异和由实体推导的视图区分显示。部分旋转体受输入证据约束。复杂曲面、相贯结构和无法确认的孔深仍需补图或人工复核。
+设备上未能支持的照片或零件会给出原因和返回调整入口。参见 [验收报告](ACCEPTANCE.md) 和 [Pages 工作流](../.github/workflows/mechanical-drawing-v1.yml)。

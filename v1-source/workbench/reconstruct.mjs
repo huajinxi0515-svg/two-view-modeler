@@ -231,7 +231,7 @@ async function roundPhoto(input,pair,kernel,progress){
   const result=recognizeRoundPhotos(input,tolerance);
   if(!result||!result.params)return {diagnostics:result?.diagnostics};
   const {params,references,diagnostics}=result;
-  const label={cylinder:'圆柱','cylinder-boss':'圆柱凸台','blind-bore':'圆盲孔',
+  const label={cylinder:'圆柱',frustum:'圆台','cylinder-boss':'圆柱凸台','blind-bore':'圆盲孔',
     'through-bores':params.circles.length+' 个圆通孔'}[params.type];
   progress({stage:'geometry',text:'已提取圆线和立面对应，正在构造精确实体并回读 STEP。'});
   try{

@@ -67,8 +67,7 @@
 .cad-product[data-v1-step="2"] :is(.upload-zone,.scan-options),
 .cad-product[data-v1-step="2"]:not([data-v1-scan=ready]) .sheet-panel,
 .cad-product:is([data-v1-step="1"],[data-v1-step="2"]) :is(.model-panel,.projections),
-.cad-product[data-v1-step="1"] :is(.notice,.settings),
-.cad-product[data-v1-step="2"] .photo .file-actions{display:none}
+.cad-product[data-v1-step="1"] :is(.notice,.settings){display:none}
 .cad-product[data-v1-step="1"] .sheet-content{grid-template-columns:minmax(0,1fr)}
 .cad-product .sheet-content{grid-template-columns:minmax(150px,.8fr) minmax(0,1.4fr);align-items:start}
 .cad-product .sheet-preview canvas{max-height:410px}
@@ -110,12 +109,16 @@
 .v1-nextbar{display:flex;align-items:center;justify-content:space-between;gap:16px;background:#eef6f5;border:1px solid #c8dfdd;border-radius:10px;margin-top:15px;padding:14px}
 .v1-nextbar p{font-size:.875rem;color:var(--muted);margin-top:4px}
 .v1-nextbar label{display:flex;align-items:center;gap:8px;min-height:44px;font-size:.875rem;flex:none}
+#v1-view-checklist{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+#v1-view-checklist li{background:#fff;border:1px solid #d1dde5;border-radius:7px;padding:3px 8px;color:#4d6174;font-size:.813rem}
+#v1-view-checklist li[data-selected=true]{background:#e1f2ef;border-color:#b7d9d1;color:#005b57}
 .v1-forward{display:flex;justify-content:space-between;gap:8px;margin:14px 0}
 .v1-forward #v1-next{margin-left:auto;min-width:132px;min-height:44px}
 .cad-product .state{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:1px 0 5px;font-size:.875rem}
 .cad-product .state progress{max-width:165px}
 .cad-product #note:empty{display:none}
 .cad-product #status[data-stage=error]{border-left:4px solid #991f25;background:#ffedee;padding:8px 11px;color:#901f23}
+#v1-projection-result{margin-top:8px;padding:8px 11px;border-left:4px solid #a26a18;background:#fff5e6;color:#694212;font-size:.875rem}
 .product-help{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;border-top:1px solid var(--line);padding-top:16px;margin-top:18px;font-size:.875rem;color:var(--muted)}
 .product-help p{margin-block:8px;max-width:70ch}
 .cad-product dialog{max-height:94dvh;overflow:auto}
