@@ -115,6 +115,9 @@ dialog::backdrop{background:#18322d88}
 @media(max-width:860px){.workspace{grid-template-columns:1fr 1.4fr}.projections{grid-column:1/-1}.view-list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.projected+.projected{margin:0;padding:0;border:0}}
 @media(max-width:620px){.workspace{grid-template-columns:1fr}.photo-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.photo+.photo{margin:0;padding:0;border:0}.model-frame{height:340px}.panel-head{margin-bottom:8px}.view-title{align-items:flex-start;flex-wrap:wrap}.view-frame{height:91px}.toolbar label{width:100%}.toolbar select{flex:1}}
 @media(max-width:620px){.sheet-content{grid-template-columns:minmax(0,1fr)}.region-row{grid-template-columns:48px auto minmax(48px,1fr) minmax(76px,1.4fr) auto;gap:4px}.region-row canvas{width:48px;height:auto}.region-row select,.region-row button{padding:4px}.sheet-preview canvas{max-height:205px}}
+.frustum-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:.65rem;margin-bottom:.75rem}
+.frustum-fields input{display:block;width:100%;min-width:0}
+#frustum-parameter-error:not(:empty){color:#a53522}
 </style>
 </head>
 <body>
@@ -178,6 +181,26 @@ dialog::backdrop{background:#18322d88}
   <small>拖动旋转，滚轮或双指缩放。</small>
 </div>
 <p id="candidate-status" role="status"></p>
+<details id="frustum-controls" class="notice" hidden>
+  <summary>调整圆台和切口参数</summary>
+  <p>所有数值以底圆直径为 100。槽深从顶面向下量。</p>
+  <form id="frustum-parameters">
+    <div class="frustum-fields">
+      <label>圆台高度 <input required name="height" type="number" min="0.01" step="any" inputmode="decimal"></label>
+      <label>顶圆直径 <input required name="diameter" type="number" min="0.01" max="99.99" step="any" inputmode="decimal"></label>
+      <label>槽中心位置 <input required name="center" type="number" min="0.01" max="99.99" step="any" inputmode="decimal"></label>
+      <label>槽宽 <input required name="width" type="number" min="0.01" max="99.99" step="any" inputmode="decimal"></label>
+      <label>槽深 <input required name="depth" type="number" min="0.01" step="any" inputmode="decimal"></label>
+    </div>
+    <div class="actions">
+      <button class="primary">应用参数并重新生成</button>
+      <button id="frustum-reset" type="button">恢复照片识别值</button>
+      <button id="frustum-download" type="button">导出识别与投影证据</button>
+    </div>
+    <p id="frustum-parameter-error" role="alert"></p>
+  </form>
+  <p id="frustum-source"></p>
+</details>
 </section>
 <section class="panel projections" aria-labelledby="projection-title">
 <div class="panel-head"><h2 id="projection-title">正投影</h2><label class="projection-legend"><input id="hidden" type="checkbox" checked> 显示虚线</label></div>

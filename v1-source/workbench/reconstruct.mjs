@@ -13,6 +13,9 @@ import {construct} from '../experiments/phase03-5a/construct.mjs';
 import {orthographicProfiles,intersectProfiles} from './three-profiles.mjs';
 import {buildRoundPhoto,recognizeRoundPhotos,roundDrawing} from './round-photo.mjs';
 
+import {buildFrustumSlot} from './frustum-slot.mjs';
+import {checkSlotPlan,recognizeFrustumSlot} from './frustum-slot-photo.mjs';
+
 export {directions};
 const tolerance=.018;
 const visible=line=>line.kind==='outline'||line.kind==='edge';
@@ -32,9 +35,15 @@ async function exactCandidate(model,{kernel,r},resolver){
     const result=await verifyStep(kernel,shape);
     readback=result.readback;
     const {audit,step,projections,roundTripChecks}=result;
-    const mesh=readback.mesh({tolerance:.001,angularTolerance:.12});
+    const options={tolerance:.001,angularTolerance:.12};
+    const mesh=readback.mesh(options);
+    const display={vertices:toViewer(mesh.vertices),indices:Array.from(mesh.triangles)};
+    if(model.exactDisplay){
+      display.normals=toViewer(mesh.normals);
+      display.edgePositions=toViewer(readback.meshEdges(options).lines);
+    }
     return {label:model.label,kind:'solid',params:model.params,audit,step,projections,roundTripChecks,
-      mesh:{vertices:toViewer(mesh.vertices),indices:Array.from(mesh.triangles)},...resolver(projections)};
+      mesh:display,...resolver(projections)};
   }finally{readback?.delete();shape.delete();}
 }
 
@@ -265,8 +274,45 @@ async function roundPhoto(input,pair,kernel,progress){
   }
 }
 
+async function frustumSlotPhoto(input,kernel,progress){
+  const observed=recognizeFrustumSlot(input,tolerance);
+  if(!observed)return null;
+  if(observed.error)return {error:observed.error,recognition:observed.recognition,revisedRecognition:true};
+  const {params,automatic,manual,source,features,recognition,front,plan}=observed;
+  progress({stage:'geometry',text:'已找到梯形圆台、同心圆和 U 形切口，正在执行布尔切除与 STEP 回读。',
+    recognition,revisedRecognition:true});
+  const evidence={automatic,parameters:params,manual,source,features,front,
+    topGuide:{view:'top',unit:'normalized',hiddenComplete:false,lines:[],curves:[plan.outer,plan.inner]}};
+  try{
+    const dependency=await kernel();
+    const label=manual?'切口圆台 · 手调参数':'切口圆台 · 自动识别';
+    const solid=await exactCandidate({label,params,exactDisplay:true,make:()=>buildFrustumSlot(dependency.kernel,params)},
+      dependency,projections=>{
+        const drawings=Object.fromEntries(directions.map(view=>[view,roundDrawing(projections[view])]));
+        const elevation=compareProjection(front,drawings.front,tolerance);
+        const top=checkSlotPlan(plan,drawings.top,automatic,tolerance);
+        evidence.checks={front:elevation,top};
+        if(!manual&&(!elevation.passed||!top.passed))
+          throw Error('切口圆台的回投影与主视轮廓或俯视圆弧不符。请检查视图分类、裁框及轮廓。');
+        const status=[manual?'使用手调参数。':'',elevation.passed&&top.passed?
+          '主视轮廓和俯视给定圆线已核对。':'与原图有差异，请检查调整后的参数。'].join('');
+        return {projections:drawings,checks:[compact(elevation),top],status};
+      });
+    evidence.entity=solid.audit;
+    evidence.roundTrip=solid.roundTripChecks;
+    const side=input.views.some(({metadata})=>metadata.view==='left')?
+      '上传的左视尚未完成教材核对。':'原题留空的左视由模型推导。';
+    return {candidates:[solid],selected:0,recognition,revisedRecognition:true,route:'frustum-slot-photo',
+      frustumSlot:evidence,note:'根据主视开口轮廓生成平底槽，沿前后方向贯通。俯视补全了槽壁线和槽底弧。'+side};
+  }catch(error){
+    return {error:error.message,recognition,revisedRecognition:true,frustumSlot:evidence};
+  }
+}
+
 export async function reconstruct(input,kernel,progress) {
   const warnings=input.views.map(({image})=>photoQuality(image));
+  const slot=await frustumSlotPhoto(input,kernel,progress);
+  if(slot)return {...slot,warnings};
   const left=input.views.find(v=>v.metadata.view==='left');
   const pair={...input,views:input.views.filter(v=>v.metadata.view!=='left')};
   const finish=result=>left?withLeftEvidence(result,pair.views[0],left,input.threshold,input.sharedPaper):result;

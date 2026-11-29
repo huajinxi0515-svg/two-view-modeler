@@ -4,6 +4,7 @@ import {labels,showDrawing,WorkbenchViewer} from './drawings.mjs';
 import {SheetImport} from './sheet-ui.mjs';
 import {LineEditor} from './line-editor.mjs';
 import {kernelRequest,openWorker} from './runtime.mjs';
+import {validateFrustumSlot} from './frustum-slot.mjs';
 
 const get=id=>document.getElementById(id);
 const picker=get('candidate');
@@ -13,7 +14,7 @@ const projectionSlots=Array.from(document.querySelectorAll('.projected'));
 const controls=Array.from(document.querySelectorAll('[data-camera],[data-direction],[data-zoom],#reset'));
 let generation=0,task,models=[],viewer;
 let editedViews=new Set();
-let roundEvidence;
+let roundEvidence,frustumEvidence,frustumOverride;
 function progress(stage,message) {
   get('status').textContent=message;
   const step={waiting:0,reading:1,recognition:2,geometry:3,completed:4,error:4}[stage];
@@ -53,6 +54,9 @@ function paintRecognition(items=null,revised=false){
 }
 
 function inputsChanged({keepDepth=false}={}) {
+  frustumEvidence=null;
+  frustumOverride=null;
+  get('frustum-parameter-error').textContent='';
   if(confirmation)confirmation.checked=false;
   stop();
   if(!keepDepth)get('bore-depth').value='';
@@ -115,6 +119,7 @@ function showModels(candidates,selected=0){
   picker.disabled=!candidates.length;
   if(candidates.length)picker.value=String(selected);
   showCandidate();
+  showFrustumControls();
 }
 
 function showCandidate() {
@@ -160,12 +165,15 @@ function showCandidate() {
     slot.querySelector('.projection-placeholder').hidden=Boolean(drawing);
     const check=candidate?.checks.find(item=>item.view===view);
     const reference=editedViews.has(view)?'修正图线':'原图';
-    slot.querySelector('.view-status').textContent=check?reference+(check.passed?'核对通过':'有差异'):
+    slot.querySelector('.view-status').textContent=check?.partial?(check.passed?'给定圆线核对通过 · 其余由实体补全':'给定圆线有差异 · 补全待核'):
+      check?reference+(check.passed?'核对通过':'有差异'):
       drawing?(view==='left'||get('status').dataset.route==='oblique-side-bands'?'由实体推导':'由候选推导，待核对'):'';
     if(confirmation&&check&&Number.isFinite(check.missing)){
       const summary=document.createElement('span');
       summary.className='check-details';
-      summary.textContent='缺线 '+check.missing+' · 多线 '+check.extra+' · 显隐冲突 '+check.visibility+
+      summary.textContent=check.partial?
+        '保留弧采样 '+check.matched+'/'+check.observed+' · 补全 '+check.additions+' 段':
+        '缺线 '+check.missing+' · 多线 '+check.extra+' · 显隐冲突 '+check.visibility+
         (Number.isFinite(check.bboxError)?' · 边界误差 '+check.bboxError.toFixed(4):'');
       slot.querySelector('.view-status').append(summary);
     }
@@ -174,6 +182,7 @@ function showCandidate() {
 }
 
 function finish(data,onReviewed){
+  frustumEvidence=data.frustumSlot;
   stop();
   if(data.recognition)paintRecognition(data.recognition,data.revisedRecognition);
   if(data.selectionQuality){
@@ -226,6 +235,7 @@ function startAnalysis({inspect=false,onReviewed}={}){
       if(!boreDepth.validity.valid)throw Error('盲孔深度须填写 0.1 至 99.9 之间的百分数。');
       input.boreDepthFraction=boreDepth.valueAsNumber/100;
     }
+    if(frustumOverride)input.frustumSlot=frustumOverride;
     editedViews=new Set(input.views.filter(view=>view.metadata.lineEdits).map(view=>view.metadata.view));
     input.threshold=Number(get('threshold').value);
     input.inspectSelections=inspect;
@@ -255,6 +265,40 @@ function startAnalysis({inspect=false,onReviewed}={}){
     worker.postMessage({id,input,...kernel,operation:preview?'selection-only':undefined},transfers);
   }catch(error){finish({error:error.message});}
 }
+function showFrustumControls(){
+  const box=get('frustum-controls'),form=get('frustum-parameters');
+  const params=frustumEvidence?.parameters;
+  box.hidden=!params||!models.length;
+  if(box.hidden){box.open=false;return;}
+  const {height,topRadius,left,right,floor}=params;
+  const values={height,diameter:topRadius*2,center:(left+right)/2,width:right-left,depth:height-floor};
+  for(const [name,value] of Object.entries(values))form.elements.namedItem(name).value=(value*100).toFixed(2);
+  const {top}=frustumEvidence.checks;
+  get('frustum-source').textContent='俯视实测保留弧 '+top.matched+'/'+top.observed+
+    ' 个采样点 · 补全 '+top.additions+' 段投影线'+(frustumEvidence.manual?' · 当前为手调结果':' · 当前为照片识别结果');
+  get('frustum-reset').disabled=!frustumEvidence.manual;
+}
+
+get('frustum-parameters').addEventListener('submit',event=>{
+  event.preventDefault();
+  const value=name=>event.currentTarget.elements.namedItem(name).valueAsNumber/100;
+  const height=value('height'),center=value('center'),width=value('width');
+  const params={height,topRadius:value('diameter')/2,left:center-width/2,right:center+width/2,floor:height-value('depth')};
+  try{validateFrustumSlot(params);}
+  catch(error){get('frustum-parameter-error').textContent=error.message;return;}
+  frustumOverride=params;
+  get('frustum-parameter-error').textContent='';
+  startAnalysis();
+});
+get('frustum-reset').addEventListener('click',()=>{
+  frustumOverride=null;
+  get('frustum-parameter-error').textContent='';
+  startAnalysis();
+});
+get('frustum-download').addEventListener('click',()=>{
+  if(frustumEvidence)
+    download(new Blob([JSON.stringify(frustumEvidence,null,2)],{type:'application/json'}),'切口圆台-识别与投影证据.json');
+});
 get('generate').addEventListener('click',generate);
 confirmation?.addEventListener('change',()=>{get('generate').disabled=Boolean(task)||!ready()||!confirmed();});
 new SheetImport({editors,changed:inputsChanged,generate:confirmation?()=>{}:generate,review:reviewSelections,openWorker,

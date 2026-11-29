@@ -96,7 +96,9 @@ export class ModelViewer{
     if(!model){this.draw();return}
     const geometry=new THREE.BufferGeometry();
     geometry.setAttribute('position',new THREE.Float32BufferAttribute(model.vertices,3));
-    geometry.setIndex(model.indices);geometry.computeVertexNormals();
+    geometry.setIndex(model.indices);
+    if(model.normals)geometry.setAttribute('normal',new THREE.Float32BufferAttribute(model.normals,3));
+    else geometry.computeVertexNormals();
     geometry.computeBoundingBox();
     this.center=geometry.boundingBox.getCenter(new THREE.Vector3());
     this.width=geometry.boundingBox.max.x-geometry.boundingBox.min.x;
@@ -104,7 +106,10 @@ export class ModelViewer{
     geometry.computeBoundingSphere();
     this.radius=Math.max(geometry.boundingSphere.radius,.01);
     this.mesh=new THREE.Mesh(geometry,new THREE.MeshStandardMaterial({color:0x28a48e,roughness:.72,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1}));
-    this.edges=new THREE.LineSegments(new THREE.EdgesGeometry(geometry),new THREE.LineBasicMaterial({color:0x214b4b}));
+    const edges=model.edgePositions?new THREE.BufferGeometry()
+      .setAttribute('position',new THREE.Float32BufferAttribute(model.edgePositions,3))
+      .translate(-this.center.x,-this.center.y,-this.center.z):new THREE.EdgesGeometry(geometry);
+    this.edges=new THREE.LineSegments(edges,new THREE.LineBasicMaterial({color:0x214b4b}));
     this.hiddenEdges=new THREE.LineSegments(this.edges.geometry,
       new THREE.LineDashedMaterial({color:0x81569b,dashSize:.035,gapSize:.022,depthFunc:THREE.GreaterDepth,depthWrite:false}));
     this.hiddenEdges.computeLineDistances();

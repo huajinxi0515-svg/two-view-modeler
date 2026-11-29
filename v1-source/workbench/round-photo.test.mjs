@@ -6,6 +6,9 @@ import {reconstruct} from './reconstruct.mjs';
 import {buildRoundPhoto,recognizeRoundPhotos,roundDrawing} from './round-photo.mjs';
 import {verifyStep} from './step-projection.mjs';
 
+import {recognizeFrustumSlot} from './frustum-slot-photo.mjs';
+import {buildFrustumSlot} from './frustum-slot.mjs';
+
 const tolerance=.018;
 const polygon=(l,t,r,b)=>[[l,t],[r,t],[r,b],[l,b],[l,t]];
 const round=(x,y,r)=>Array.from({length:361},(_,i)=>[x+r*Math.cos(i*Math.PI/180),y+r*Math.sin(i*Math.PI/180)]);
@@ -220,4 +223,42 @@ test('concentric rim evidence cannot override incompatible tapered elevation',()
   const result=recognizeRoundPhotos(input,tolerance);
   assert.equal(result?.params,undefined);
   assert.match(result.diagnostics.reason,/直径比例/);
+});
+
+const uncutTop=(cx=125,cy=102)=>[round(cx,cy,72),round(cx,cy,37)];
+const slotFront=[[53,149],[88,29],[113,29],[113,94],[137,94],[137,29],[162,29],[197,149],[53,149]];
+const slotPhoto=()=>fixture([slotFront],uncutTop(),{sharedPaper:true});
+
+test('frustum slot requires an open U profile and the two corresponding concentric rims', async()=>{
+  const input=slotPhoto();
+  const geometry=await reconstruct(input,kernel,()=>{});
+  assert.equal(geometry.route,'frustum-slot-photo',JSON.stringify(geometry.error));
+  const [candidate]=geometry.candidates;
+  assert.equal(candidate.audit.solids,1);
+  assert.ok(candidate.audit.valid&&candidate.step.size>0);
+  assert.ok(candidate.checks.every(check=>check.passed));
+  assert.ok(candidate.checks.find(check=>check.view==='top').additions>=4);
+  assert.ok(candidate.roundTripChecks.every(({passed,tolerance})=>passed&&tolerance===1e-6));
+  assert.ok(candidate.projections.left.lines.some(line=>line.kind==='hidden'));
+  assert.ok(candidate.mesh.edgePositions.length>0&&candidate.mesh.edgePositions.length%6===0);
+  assert.equal(candidate.mesh.normals.length,candidate.mesh.vertices.length);
+});
+
+test('flat U profile plus an outer circle without a measured inner rim fails before CAD',()=>{
+  const input=fixture([slotFront],uncutTop().slice(0,1),{sharedPaper:true});
+  const result=recognizeFrustumSlot(input,tolerance);
+  assert.match(result?.error,/内圆/);
+  assert.equal(result.params,undefined);
+});
+
+test('slot parameter edits change the solid and reject a floor or wall outside the stock', async()=>{
+  const {kernel:cad}=await kernel();
+  const original=recognizeFrustumSlot(slotPhoto(),tolerance).params;
+  assert.ok(original);
+  for(const edit of [{floor:original.height},{left:0.01},{topRadius:Number.NaN}])
+    assert.throws(()=>buildFrustumSlot(cad,{...original,...edit}),/圆台高度/);
+  const a=buildFrustumSlot(cad,original);
+  const b=buildFrustumSlot(cad,{...original,floor:original.floor-.07});
+  try{assert.ok(cad.check(b).valid&&cad.check(b).volume<cad.check(a).volume);}
+  finally{b.delete();a.delete();}
 });
